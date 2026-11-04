@@ -81,7 +81,7 @@ export default function LoginPage() {
     <main className="flex min-h-screen flex-col px-5 text-foreground" lang={locale} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
       <header className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-4">
         <Link href={configured ? '/login' : '/'} className="rounded-lg text-[15px] font-semibold tracking-[0.3em] text-foreground no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={text.brand}>
-          ELBARAKA
+          ELBARAKA ERP
         </Link>
         <div className="flex items-center gap-1">
           <Button variant="ghost" size="sm" type="button" onClick={() => { const next = locale === 'en' ? 'ar' : 'en'; setLocale(next); window.localStorage.setItem('elbaraka-locale-v1', next); }}>{text.locale}</Button>
