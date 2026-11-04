@@ -84,7 +84,7 @@ function CatalogStockView({ canManage }: { canManage: boolean }) {
   return (
     <div className="grid gap-[18px]">
       {canManage && (
-        <Card className="flex flex-wrap items-center justify-between gap-3 rounded-[9px] border border-border bg-card px-[21px] py-4">
+        <Card className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-0 py-4">
           <p className="m-0 text-xs text-muted-foreground">{t('stockItemsHint')}</p>
           <Button asChild variant="outline" size="sm"><Link href="/staff/inventory">{t('navInventory')}</Link></Button>
         </Card>
@@ -96,8 +96,8 @@ function CatalogStockView({ canManage }: { canManage: boolean }) {
       )}
       {!rows && !failed && <p className="m-0 text-sm text-subtle" role="status">{t('catLoading')}</p>}
       {rows && (
-        <Card className="overflow-x-auto rounded-[9px] border border-border bg-card">
-          {items.length === 0 ? <p className="px-[21px] py-8 text-center text-sm text-subtle">{t('stockItemsEmpty')}</p> : (
+        <Card className="overflow-x-auto rounded-lg border border-border bg-card">
+          {items.length === 0 ? <p className="px-0 py-8 text-center text-sm text-subtle">{t('stockItemsEmpty')}</p> : (
             <Table>
               <TableHeader>
                 <TableRow>

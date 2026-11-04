@@ -15,7 +15,6 @@ import {
   Plus,
   Search,
   ShoppingBag,
-  Store,
 } from 'lucide-react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
@@ -48,6 +47,7 @@ type CustomerProduct = {
   nameAr: string;
   sizeG: number;
   sku: string;
+  ean?: string;
   priceMad: number;
 };
 
@@ -108,6 +108,9 @@ const copy = {
     chooseStore: 'Store account',
     newOrder: 'New order',
     orderHistory: 'Order history',
+    reorder: 'Order again',
+    reorderAdded: 'The items from that order were added to your cart.',
+    reorderNone: 'None of the items from that order are available now.',
     search: 'Search products',
     allCategories: 'All products',
     grid: 'Grid view',
@@ -184,6 +187,9 @@ const copy = {
     chooseStore: 'حساب المتجر',
     newOrder: 'طلب جديد',
     orderHistory: 'سجل الطلبات',
+    reorder: 'اطلب مجددًا',
+    reorderAdded: 'أُضيفت منتجات ذلك الطلب إلى السلة.',
+    reorderNone: 'لا يتوفر الآن أي من منتجات ذلك الطلب.',
     search: 'ابحث عن المنتجات',
     allCategories: 'كل المنتجات',
     grid: 'عرض شبكي',
@@ -395,6 +401,25 @@ export function CustomerOrderPortal() {
     });
   };
 
+  const reorder = (order: CustomerOrder) => {
+    const matches = order.erp_sales_order_lines.flatMap((line) => {
+      const product = products.find((candidate) => candidate.sku === line.sku_snapshot);
+      return product ? [{ sizeId: product.sizeId, quantity: line.quantity }] : [];
+    });
+    if (matches.length === 0) {
+      setNotice(text.reorderNone);
+      return;
+    }
+    orderKeyRef.current = '';
+    setCart((current) => {
+      const next = { ...current };
+      for (const match of matches) next[match.sizeId] = Math.min((next[match.sizeId] ?? 0) + match.quantity, 10_000);
+      return next;
+    });
+    setNotice(text.reorderAdded);
+    setView('catalog');
+  };
+
   const requestEmailCode = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setBusy(true);
@@ -567,7 +592,7 @@ export function CustomerOrderPortal() {
   const filteredProducts = useMemo(() => {
     const normalized = search.trim().toLocaleLowerCase(locale === 'ar' ? 'ar-MA' : 'en');
     if (!normalized) return products;
-    return products.filter((product) => `${product.nameAr} ${product.name} ${product.sku}`
+    return products.filter((product) => `${product.nameAr} ${product.name} ${product.sku} ${product.ean ?? ''}`
       .toLocaleLowerCase(locale === 'ar' ? 'ar-MA' : 'en').includes(normalized));
   }, [locale, products, search]);
 
@@ -617,14 +642,11 @@ export function CustomerOrderPortal() {
     : '';
 
   return <main className="min-h-screen text-foreground" lang={locale} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
-    <header className="mx-auto flex min-h-20 w-full max-w-6xl items-center justify-between gap-4 border-b border-border px-4 sm:px-7">
-      <Link href="/" className="flex items-center gap-3 text-inherit no-underline" aria-label={text.brand}>
-        <span className="relative flex size-[30px] shrink-0 items-center justify-center gap-0.5 overflow-hidden rounded-[9px_9px_9px_3px] bg-primary -rotate-[5deg] [&>span]:h-[13px] [&>span]:w-1 [&>span]:rotate-[24deg] [&>span]:rounded-full [&>span]:bg-accent-border [&>span:nth-child(2)]:h-[18px] [&>span:nth-child(2)]:bg-accent [&>span:nth-child(3)]:h-[11px] [&>span:nth-child(3)]:bg-saffron" aria-hidden="true"><span /><span /><span /></span>
-        <span className="grid gap-0.5"><strong className="text-sm font-extrabold text-foreground">{text.brand}</strong><small className="text-label text-muted-foreground">{text.tagline}</small></span>
-      </Link>
+    <header className="sticky top-0 z-30 mx-auto flex min-h-14 w-full max-w-6xl flex-wrap items-center justify-between gap-3 nav-surface px-4 py-2 sm:flex-nowrap sm:gap-4 sm:px-7">
+      <Link href="/" className="text-[15px] font-semibold tracking-[0.3em] text-foreground no-underline" aria-label={text.brand}>ELBARAKA</Link>
       <div className="flex items-center gap-2">
-        {account && <Button variant="ghost" type="button" onClick={() => setView(view === 'orders' ? 'catalog' : 'orders')}>
-          <ClipboardList />{view === 'orders' ? text.newOrder : text.orderHistory}
+        {account && <Button variant="ghost" type="button" aria-label={view === 'orders' ? text.newOrder : text.orderHistory} onClick={() => setView(view === 'orders' ? 'catalog' : 'orders')}>
+          <ClipboardList /><span className="hidden sm:inline">{view === 'orders' ? text.newOrder : text.orderHistory}</span>
         </Button>}
         {account && accounts.length > 1 && <Select value={account.clientId} onValueChange={(clientId) => {
           const next = accounts.find((entry) => entry.clientId === clientId);
@@ -634,47 +656,43 @@ export function CustomerOrderPortal() {
             void loadAccountData(next);
           }
         }}>
-          <SelectTrigger className="max-w-44" aria-label={text.chooseStore}><SelectValue /></SelectTrigger>
+          <SelectTrigger className="max-w-36 sm:max-w-44" aria-label={text.chooseStore}><SelectValue /></SelectTrigger>
           <SelectContent>{accounts.map((entry) => <SelectItem key={entry.clientId} value={entry.clientId}>
             {locale === 'ar' ? entry.clientNameAr || entry.clientName : entry.clientName}
           </SelectItem>)}</SelectContent>
         </Select>}
-        <Button variant="outline" type="button" className="px-2.5" onClick={() => {
+        <Button variant="outline" type="button" className="px-2.5" aria-label={locale === 'ar' ? 'Switch to English' : 'التبديل إلى العربية'} onClick={() => {
           const next = locale === 'ar' ? 'en' : 'ar';
           setLocale(next);
           window.localStorage.setItem('elbaraka-locale-v1', next);
-        }}>{locale === 'ar' ? 'English' : 'العربية'}</Button>
-        <ThemeToggle />
+        }}>{locale === 'ar' ? 'EN' : 'ع'}</Button>
+        <ThemeToggle className="size-10" />
         {account && <Button variant="outline" size="icon" type="button" onClick={() => void signOut()} aria-label={text.signOut}><LogOut /></Button>}
       </div>
     </header>
 
-    {stage !== 'account' && <Card className="mx-auto my-6 grid w-[calc(100%-2rem)] max-w-5xl overflow-hidden border-border bg-card md:my-10 md:min-h-[560px] md:grid-cols-2">
-      <div className="relative min-h-48 overflow-hidden bg-hero md:order-2 md:min-h-full">
-        <div className="absolute -left-8 top-8 size-44 rounded-full border border-white/20 bg-saffron inset-ring-12 inset-ring-white/10 sm:left-12 sm:top-16 sm:size-52" />
-        <div className="absolute -bottom-12 -right-4 size-52 rounded-full border border-white/20 bg-destructive inset-ring-15 inset-ring-white/10 sm:bottom-8 sm:right-8 sm:size-64" />
-        <div className="absolute right-1/3 top-1/3 size-32 rounded-full border border-white/20 bg-subtle inset-ring-10 inset-ring-white/10 sm:right-[30%] sm:size-40" />
-        <span className="absolute bottom-4 end-5 text-sm tracking-widest text-hero-foreground/75">البركة</span>
+    {stage !== 'account' && <div className="mx-auto my-6 grid w-[calc(100%-2rem)] max-w-5xl overflow-hidden rounded-lg bg-card md:my-10 md:min-h-[560px] md:grid-cols-2">
+      <div className="relative flex min-h-48 flex-col justify-between overflow-hidden bg-hero p-6 text-hero-foreground md:order-2 md:min-h-full md:p-10">
+        <p className="m-0 text-sm text-hero-foreground/70">{text.tagline}</p>
+        <p className="m-0 mt-8 text-5xl font-medium leading-tight text-balance sm:text-6xl md:mt-0">البركة</p>
       </div>
       <CardContent className="flex flex-col justify-center p-6 sm:p-10 md:order-1 md:p-12">
-        <span className="grid size-12 place-items-center rounded-full bg-secondary text-primary-deep"><Store aria-hidden="true" /></span>
-        <p className="mb-2 mt-6 text-sm font-bold text-primary-deep">{text.brand}</p>
-        <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-foreground sm:text-4xl">{authMode === 'invite' ? text.title : text.loginTitle}</h1>
+        <h1 className="m-0 text-3xl font-medium leading-tight tracking-[-0.02em] text-foreground sm:text-4xl">{authMode === 'invite' ? text.title : text.loginTitle}</h1>
         <CardDescription className="mt-3 max-w-sm text-sm leading-7">{authMode === 'invite' ? text.intro : text.loginIntro}</CardDescription>
         {authMode === 'invite' && stage === 'invite' ? <form className="mt-6 grid max-w-sm gap-4" onSubmit={(event) => void requestEmailCode(event)}>
-          <Label htmlFor="store-code" className="grid gap-2 text-xs font-bold text-primary">
+          <Label htmlFor="store-code" className="grid gap-2 text-xs text-subtle">
             {text.storeCode}
             <Input id="store-code" autoComplete="one-time-code" value={inviteCode} onChange={(event) => setInviteCode(event.target.value)} required maxLength={64} />
           </Label>
-          <Label htmlFor="customer-name" className="grid gap-2 text-xs font-bold text-primary">
+          <Label htmlFor="customer-name" className="grid gap-2 text-xs text-subtle">
             {text.fullName}
             <Input id="customer-name" autoComplete="name" value={fullName} onChange={(event) => setFullName(event.target.value)} required maxLength={120} />
           </Label>
-          <Label htmlFor="customer-email" className="grid gap-2 text-xs font-bold text-primary">
+          <Label htmlFor="customer-email" className="grid gap-2 text-xs text-subtle">
             {text.email}
             <Input id="customer-email" type="email" autoComplete="email" inputMode="email" value={email} onChange={(event) => setEmail(event.target.value)} required maxLength={254} dir="ltr" />
           </Label>
-          <Label htmlFor="customer-password" className="grid gap-2 text-xs font-bold text-primary">
+          <Label htmlFor="customer-password" className="grid gap-2 text-xs text-subtle">
             {text.newPassword}
             <Input id="customer-password" type="password" autoComplete="new-password" value={signupPassword} onChange={(event) => setSignupPassword(event.target.value)} required minLength={8} maxLength={72} />
           </Label>
@@ -685,7 +703,7 @@ export function CustomerOrderPortal() {
           <Button variant="ghost" type="button" onClick={() => { setAuthMode('login'); setError(''); setNotice(''); }}>{text.alreadyAccount}</Button>
         </form> : authMode === 'invite' && stage === 'verify' ? <form className="mt-6 grid max-w-sm gap-4" onSubmit={(event) => void verifyEmailCode(event)}>
           <p className="text-sm leading-6 text-muted-foreground">{text.otpIntro} <strong dir="ltr" className="text-foreground">{email}</strong>.</p>
-          <Label htmlFor="customer-otp" className="grid gap-2 text-xs font-bold text-primary">
+          <Label htmlFor="customer-otp" className="grid gap-2 text-xs text-subtle">
             {text.otp}
             <Input id="customer-otp" type="text" inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={(event) => setOtp(event.target.value)} required maxLength={12} dir="ltr" />
           </Label>
@@ -694,7 +712,7 @@ export function CustomerOrderPortal() {
           <Button variant="ghost" type="button" onClick={() => { setStage('invite'); setError(''); setNotice(''); }}>{text.backToCatalog}</Button>
         </form> : authMode === 'login-code' ? <form className="mt-6 grid max-w-sm gap-4" onSubmit={(event) => void verifyLoginCode(event)}>
           <p className="text-sm leading-6 text-muted-foreground">{text.otpIntro} <strong dir="ltr" className="text-foreground">{email}</strong>.</p>
-          <Label htmlFor="login-otp" className="grid gap-2 text-xs font-bold text-primary">
+          <Label htmlFor="login-otp" className="grid gap-2 text-xs text-subtle">
             {text.otp}
             <Input id="login-otp" type="text" inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={(event) => setOtp(event.target.value)} required maxLength={12} dir="ltr" />
           </Label>
@@ -702,11 +720,11 @@ export function CustomerOrderPortal() {
           <Button variant="primary" size="lg" type="submit" disabled={busy}>{busy && <LoaderCircle className="animate-spin" />}{busy ? text.verifying : text.verify}</Button>
           <Button variant="ghost" type="button" onClick={() => { setAuthMode('login'); setError(''); setNotice(''); setOtp(''); }}>{text.backToSignIn}</Button>
         </form> : <form className="mt-6 grid max-w-sm gap-4" onSubmit={(event) => void signInWithPassword(event)}>
-          <Label htmlFor="customer-login-email" className="grid gap-2 text-xs font-bold text-primary">
+          <Label htmlFor="customer-login-email" className="grid gap-2 text-xs text-subtle">
             {text.email}
             <Input id="customer-login-email" type="email" autoComplete="username" inputMode="email" value={email} onChange={(event) => setEmail(event.target.value)} required maxLength={254} dir="ltr" />
           </Label>
-          <Label htmlFor="customer-login-password" className="grid gap-2 text-xs font-bold text-primary">
+          <Label htmlFor="customer-login-password" className="grid gap-2 text-xs text-subtle">
             {text.loginPassword}
             <Input id="customer-login-password" type="password" autoComplete="current-password" value={loginPassword} onChange={(event) => setLoginPassword(event.target.value)} required />
           </Label>
@@ -718,7 +736,7 @@ export function CustomerOrderPortal() {
         </form>}
         <Link className="mt-6 w-fit text-xs text-subtle underline underline-offset-4" href="/login">{text.staff}</Link>
       </CardContent>
-    </Card>}
+    </div>}
 
     {stage === 'account' && <div className="mx-auto min-h-[calc(100vh-10rem)] w-full max-w-6xl px-4 py-6 pb-28 sm:px-7">
       {loading && <div className="flex min-h-64 items-center justify-center gap-3 text-sm text-muted-foreground"><LoaderCircle className="animate-spin" />{text.loading}</div>}
@@ -728,10 +746,10 @@ export function CustomerOrderPortal() {
       </Card>}
 
       {!loading && account && <>
-        <Card className="mb-6 border-0 bg-hero text-hero-foreground">
-          <CardContent className="flex items-center justify-between gap-4 p-6 sm:p-8">
-            <div><p className="mb-2 text-xs text-primary-foreground/70">{text.brand}</p><h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{accountName}</h1><p className="mb-0 mt-2 text-sm text-primary-foreground/80">{account.city}</p></div>
-            <span className="grid size-12 shrink-0 place-items-center rounded-full bg-card/10 text-saffron"><Store aria-hidden="true" /></span>
+        <Card className="mb-8 border-0 bg-hero text-hero-foreground">
+          <CardContent className="flex min-h-56 flex-col justify-end gap-2 p-6 sm:min-h-72 sm:p-10">
+            <p className="m-0 text-sm text-hero-foreground/70">{text.brand}{account.city ? ` · ${account.city}` : ''}</p>
+            <h1 className="m-0 text-4xl font-medium leading-tight tracking-[-0.02em] text-balance sm:text-6xl">{accountName}</h1>
           </CardContent>
         </Card>
 
@@ -863,6 +881,7 @@ export function CustomerOrderPortal() {
                   <span>{line.name_snapshot} × {line.quantity}</span><strong>{money(line.quantity * Number(line.unit_price_mad), locale)}</strong>
                 </div>)}</div>
                 <div className="flex justify-between gap-4 border-t pt-3 text-sm"><span>{text.total}</span><strong className="text-foreground">{money(orderTotal, locale)}</strong></div>
+                <Button type="button" variant="secondary" size="sm" className="justify-self-start" onClick={() => reorder(order)}>{text.reorder}</Button>
               </CardContent>
             </Card>;
           })}

@@ -106,7 +106,7 @@ export function UserManagement() {
 
   return <div className="grid gap-4">
     <Card className="p-4 sm:p-5">
-      <div className="mb-3 flex items-center justify-between gap-3"><div><p className="m-0 text-caption font-bold text-muted-foreground">{copy.eyebrow}</p><h2 className="mt-1 text-base font-bold tracking-tight text-foreground">{copy.invite}</h2></div><div className="flex size-10 items-center justify-center rounded-full bg-emerald-50 text-secondary-foreground"><MailPlus size={18} aria-hidden="true" /></div></div>
+      <div className="mb-3 flex items-center justify-between gap-3"><div><p className="m-0 text-caption font-bold text-muted-foreground">{copy.eyebrow}</p><h2 className="mt-1 text-base font-bold text-foreground">{copy.invite}</h2></div><div className="flex size-10 items-center justify-center rounded-xl bg-secondary text-primary"><MailPlus size={18} aria-hidden="true" /></div></div>
       <p className="mb-4 max-w-2xl text-sm leading-relaxed text-muted-foreground">{copy.intro}</p>
       <form className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4" onSubmit={invite}>
         <Label className="grid min-w-0 gap-1 text-label font-semibold text-muted-foreground"><span>{copy.name}</span><Input autoComplete="name" value={fullName} onChange={(event) => setFullName(event.target.value)} maxLength={120} required /></Label>

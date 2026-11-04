@@ -71,7 +71,7 @@ export function CatalogCategoriesView({ canManage }: { canManage: boolean }) {
 
   return (
     <div className="grid gap-[18px]">
-      <Card className="flex flex-wrap items-center justify-between gap-3 rounded-[9px] border border-border bg-card px-[21px] py-4">
+      <Card className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-0 py-4">
         <p className="m-0 text-xs text-muted-foreground">{catalog.categories.length} {t('catCategories')} · {uncategorized} {t('catUncategorizedProducts')}</p>
         {canManage
           ? <Button type="button" variant="primary" size="sm" onClick={() => setDraft(EMPTY_DRAFT)}><Plus size={15} />{t('catAddCategory')}</Button>
@@ -82,8 +82,8 @@ export function CatalogCategoriesView({ canManage }: { canManage: boolean }) {
       {failed && <p className="m-0 text-xs text-destructive" role="alert">{t('catLoadError')} <Button type="button" variant="link" onClick={() => void reload()}>{t('retry')}</Button></p>}
       {loading && !catalog.categories.length && !failed && <p className="m-0 text-sm text-subtle" role="status">{t('catLoading')}</p>}
       {!loading && !failed && (
-        <Card className="overflow-x-auto rounded-[9px] border border-border bg-card">
-          {catalog.categories.length === 0 ? <p className="px-[21px] py-8 text-center text-sm text-subtle">{t('catEmptyCategories')}</p> : (
+        <Card className="overflow-x-auto rounded-lg border border-border bg-card">
+          {catalog.categories.length === 0 ? <p className="px-0 py-8 text-center text-sm text-subtle">{t('catEmptyCategories')}</p> : (
             <Table>
               <TableHeader>
                 <TableRow>

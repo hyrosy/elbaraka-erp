@@ -52,12 +52,12 @@ export function PwaProvider() {
 
   return (
     <div
-      className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+76px)] z-[90] mx-auto flex max-w-md items-start gap-3 rounded-2xl border border-border bg-card p-3.5 shadow-popover min-[761px]:bottom-4 min-[761px]:end-4 min-[761px]:start-auto min-[761px]:mx-0"
+      className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+76px)] z-[90] mx-auto flex max-w-md items-start gap-3 rounded-lg bg-popover p-4 shadow-popover min-[761px]:bottom-4 min-[761px]:end-4 min-[761px]:start-auto min-[761px]:mx-0"
       role="dialog"
       aria-label={text.title}
       dir={locale === 'ar' ? 'rtl' : 'ltr'}
     >
-      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground">{installEvent ? <Download size={18} /> : <Share size={18} />}</span>
+      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">{installEvent ? <Download size={18} /> : <Share size={18} />}</span>
       <div className="grid min-w-0 flex-1 gap-1">
         <strong className="text-sm">{text.title}</strong>
         <p className="m-0 text-xs text-muted-foreground">{body}</p>

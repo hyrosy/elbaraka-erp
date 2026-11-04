@@ -12,7 +12,7 @@ export default async function StaffPage({ params }: { params: Promise<{ slug?: s
   const route = parseWorkspacePath(`/${path}`);
   if (!route) notFound();
 
-  if (!getSupabasePublicConfig()) return <AdminWorkspace />;
+  if (!getSupabasePublicConfig()) redirect('/login?error=configuration');
 
   let identity;
   try {

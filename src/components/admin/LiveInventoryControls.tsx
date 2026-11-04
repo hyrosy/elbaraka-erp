@@ -88,7 +88,7 @@ const EMPTY_SETUP: InventorySetup = {
   currentUserId: '',
 };
 
-const ITEM_TYPES = ['raw_material', 'blend', 'packaging'] as const;
+const ITEM_TYPES = ['raw_material', 'blend', 'packaging', 'label'] as const;
 const LOCATION_TYPES = ['warehouse', 'production', 'quarantine'] as const;
 type InventoryAction = 'receive' | 'transfer' | 'adjust' | 'item' | 'location';
 
@@ -107,6 +107,7 @@ export function LiveInventoryControls({ onChanged }: { onChanged: () => void }) 
   const [itemType, setItemType] = useState<(typeof ITEM_TYPES)[number]>('raw_material');
   const [trackLots, setTrackLots] = useState(true);
   const [reorderPoint, setReorderPoint] = useState('0');
+  const [purchasePrice, setPurchasePrice] = useState('');
   const [locationCode, setLocationCode] = useState('');
   const [locationName, setLocationName] = useState('');
   const [locationType, setLocationType] = useState<(typeof LOCATION_TYPES)[number]>('warehouse');
@@ -217,11 +218,13 @@ export function LiveInventoryControls({ onChanged }: { onChanged: () => void }) 
       sku, name, itemType, baseUnit, trackLots,
       reorderPoint: Number(reorderPoint),
       netWeightG: null,
+      purchasePrice: purchasePrice.trim() === '' ? null : Number(purchasePrice),
     }, t('inventoryItemCreated'));
     if (ok) {
       setSku('');
       setName('');
       setReorderPoint('0');
+      setPurchasePrice('');
     }
   };
 
@@ -311,7 +314,9 @@ export function LiveInventoryControls({ onChanged }: { onChanged: () => void }) 
     ? 'inventoryRawMaterialHelp'
     : itemType === 'blend'
       ? 'inventoryBlendHelp'
-      : 'inventoryPackagingHelp';
+      : itemType === 'label'
+        ? 'inventoryLabelHelp'
+        : 'inventoryPackagingHelp';
 
   const pendingAdjustments = setup.adjustments.filter((adjustment) => adjustment.status === 'pending');
   const actionOptions: { key: InventoryAction; label: string; icon: typeof ArrowDownToLine }[] = [
@@ -411,9 +416,10 @@ export function LiveInventoryControls({ onChanged }: { onChanged: () => void }) 
         <div><h3 className="m-0 text-sm font-bold text-foreground">{t('createInventoryItem')}</h3><p className="m-0 mt-1 text-xs leading-relaxed text-subtle">{t('inventoryItemGuide')}</p></div>
         <Label className="grid min-w-0 gap-1 text-label font-semibold text-muted-foreground"><span>{t('itemCode')}</span><Input value={sku} onChange={(event) => setSku(event.target.value)} placeholder="RM-CUM-001" maxLength={64} required /><small className="font-normal leading-relaxed text-subtle">{t('inventoryItemCodeHelp')}</small></Label>
         <Label className="grid min-w-0 gap-1 text-label font-semibold text-muted-foreground"><span>{t('itemName')}</span><Input value={name} onChange={(event) => setName(event.target.value)} placeholder={t('itemName')} maxLength={160} required /></Label>
-        <Label className="grid min-w-0 gap-1 text-label font-semibold text-muted-foreground"><span>{t('type')}</span><Select value={itemType} onValueChange={(value) => { if (ITEM_TYPES.includes(value as (typeof ITEM_TYPES)[number])) { const nextType = value as (typeof ITEM_TYPES)[number]; setItemType(nextType); setTrackLots(nextType !== 'packaging'); } }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{ITEM_TYPES.map((type) => <SelectItem key={type} value={type}>{t(type === 'raw_material' ? 'rawMaterial' : type)}</SelectItem>)}</SelectContent></Select></Label>
+        <Label className="grid min-w-0 gap-1 text-label font-semibold text-muted-foreground"><span>{t('type')}</span><Select value={itemType} onValueChange={(value) => { if (ITEM_TYPES.includes(value as (typeof ITEM_TYPES)[number])) { const nextType = value as (typeof ITEM_TYPES)[number]; setItemType(nextType); setTrackLots(nextType !== 'packaging' && nextType !== 'label'); } }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{ITEM_TYPES.map((type) => <SelectItem key={type} value={type}>{t(type === 'raw_material' ? 'rawMaterial' : type)}</SelectItem>)}</SelectContent></Select></Label>
         <p className="m-0 text-xs leading-relaxed text-subtle">{t(itemTypeHelp)}</p>
-        <Label className="grid min-w-0 gap-1 text-label font-semibold text-muted-foreground"><span>{t('reorderPoint')} ({itemType === 'packaging' ? t('each') : 'g'})</span><Input type="number" min="0" step="0.001" value={reorderPoint} onChange={(event) => setReorderPoint(event.target.value)} placeholder="0" required /><small className="font-normal leading-relaxed text-subtle">{t('inventoryReorderHelp')}</small></Label>
+        <Label className="grid min-w-0 gap-1 text-label font-semibold text-muted-foreground"><span>{t('reorderPoint')} ({itemType === 'packaging' || itemType === 'label' ? t('each') : 'g'})</span><Input type="number" min="0" step="0.001" value={reorderPoint} onChange={(event) => setReorderPoint(event.target.value)} placeholder="0" required /><small className="font-normal leading-relaxed text-subtle">{t('inventoryReorderHelp')}</small></Label>
+        <Label className="grid min-w-0 gap-1 text-label font-semibold text-muted-foreground"><span>{t('purchasePrice')} ({itemType === 'raw_material' || itemType === 'blend' ? `MAD ${t('purchasePricePerKg')}` : `MAD / ${t('each')}`})</span><Input type="number" min="0" step="0.01" value={purchasePrice} onChange={(event) => setPurchasePrice(event.target.value)} placeholder="0.00" /><small className="font-normal leading-relaxed text-subtle">{t('purchasePriceHelp')}</small></Label>
         <div><Label className="flex min-h-9 items-center gap-2 text-sm text-foreground"><Checkbox checked={trackLots} onCheckedChange={(checked) => setTrackLots(checked === true)} /><span>{t('trackLots')}</span></Label><p className="m-0 text-caption leading-relaxed text-subtle">{t('inventoryLotsHelp')}</p></div>
         <p className="m-0 border-s-2 border-primary ps-3 text-xs leading-relaxed text-muted-foreground">{t('inventoryFinishedProductLink')} <Link href="/staff/catalog" className="font-semibold text-primary underline underline-offset-2">{t('inventoryOpenProducts')}</Link></p>
         <Button variant="primary" type="submit" disabled={saving}><Plus size={15} />{t('createInventoryItem')}</Button>

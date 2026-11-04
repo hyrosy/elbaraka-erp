@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { MapPin, Phone, X } from 'lucide-react';
+import { MapPin, Phone, Plus, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,6 +18,9 @@ import {
 } from '@/lib/delivery-map';
 import type { TranslationKey } from '@/lib/i18n';
 import { formatMad } from '@/lib/workspace';
+import { ReasonDialog } from './ClientOperations';
+import { FinalizeDeliveryDialog, MemoDialog, type FinalizeNote } from './DriverDeliveryDialogs';
+import { AdjustInvoiceDialog, PayInvoiceDialog, type MoneyInvoice } from './InvoiceMoneyDialogs';
 import { useLocale } from './LocaleContext';
 
 export const URGENCY_LABEL_KEYS: Record<Urgency, TranslationKey> = {
@@ -60,6 +63,13 @@ type OrderDetail = {
 };
 
 const NO_DRIVER = '__none';
+
+type NoteRow = {
+  id: string; documentNumber: string; clientId: string; status: 'ready' | 'dispatched' | 'delivered' | 'failed';
+  lines: { id: string; sku: string; name: string; quantity: number; unitPriceMad: number }[]; totalMad: number;
+};
+type InvoiceRow = MoneyInvoice & { clientId: string; status: 'paid' | 'partial' | 'unpaid'; overdue: boolean; issuedAt: string };
+type Tab = 'orders' | 'deliveries' | 'invoices';
 
 function OrderRow({
   order,
@@ -196,11 +206,30 @@ export function ClientPanel({
   onClose: () => void;
   onChanged: () => void;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [orders, setOrders] = useState<OrderDetail[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [defaultDriver, setDefaultDriver] = useState(client.defaultDriverId ?? NO_DRIVER);
   const [defaultError, setDefaultError] = useState('');
+  const [tab, setTab] = useState<Tab>('orders');
+  const [notes, setNotes] = useState<NoteRow[]>([]);
+  const [invoices, setInvoices] = useState<InvoiceRow[]>([]);
+  const [memoOpen, setMemoOpen] = useState(false);
+  const [finalizeTarget, setFinalizeTarget] = useState<FinalizeNote | null>(null);
+  const [failTarget, setFailTarget] = useState<NoteRow | null>(null);
+  const [payTarget, setPayTarget] = useState<InvoiceRow | null>(null);
+  const [adjustTarget, setAdjustTarget] = useState<InvoiceRow | null>(null);
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+
+  const loadMoney = useCallback(async () => {
+    const [noteResponse, invoiceResponse] = await Promise.all([
+      fetch('/api/operations/deliveries', { cache: 'no-store' }).catch(() => null),
+      fetch('/api/operations/invoices', { cache: 'no-store' }).catch(() => null),
+    ]);
+    if (noteResponse?.ok) setNotes(((await noteResponse.json()) as { notes: NoteRow[] }).notes.filter((note) => note.clientId === client.id));
+    if (invoiceResponse?.ok) setInvoices(((await invoiceResponse.json()) as { invoices: InvoiceRow[] }).invoices.filter((invoice) => invoice.clientId === client.id));
+  }, [client.id]);
 
   const loadOrders = useCallback(async () => {
     try {
@@ -216,9 +245,11 @@ export function ClientPanel({
 
   useEffect(() => {
     setOrders(null);
+    setNotice(null);
     setDefaultDriver(client.defaultDriverId ?? NO_DRIVER);
     void loadOrders();
-  }, [client.id, client.defaultDriverId, loadOrders]);
+    void loadMoney();
+  }, [client.id, client.defaultDriverId, loadOrders, loadMoney]);
 
   async function changeDefaultDriver(value: string) {
     setDefaultDriver(value);
@@ -238,7 +269,38 @@ export function ClientPanel({
 
   function refresh() {
     void loadOrders();
+    void loadMoney();
     onChanged();
+  }
+
+  async function noteAction(note: NoteRow, body: Record<string, unknown>, okText: string): Promise<string | null> {
+    setPendingId(note.id);
+    try {
+      const response = await fetch('/api/operations/deliveries', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ noteId: note.id, ...body }),
+      });
+      const result = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) {
+        const text = result.error ?? t('mapActionFailed');
+        setNotice({ tone: 'error', text });
+        return text;
+      }
+      setNotice({ tone: 'ok', text: okText });
+      refresh();
+      return null;
+    } catch {
+      setNotice({ tone: 'error', text: t('mapActionFailed') });
+      return t('mapActionFailed');
+    } finally {
+      setPendingId(null);
+    }
+  }
+
+  function done(text: string) {
+    setNotice({ tone: 'ok', text });
+    refresh();
   }
 
   const open = orders?.filter((order) => OPEN_ORDER_STATUSES.includes(order.status)) ?? [];
@@ -263,6 +325,11 @@ export function ClientPanel({
         {(client.address || client.city) && <span className="inline-flex items-start gap-1.5"><MapPin size={14} className="mt-0.5 shrink-0" />{[client.address, client.city].filter(Boolean).join(', ')}</span>}
         {mapsUrl && <a className="text-primary" href={mapsUrl} target="_blank" rel="noreferrer">{t('mapOpenInMaps')}</a>}
       </div>
+
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="primary" size="sm" onClick={() => setMemoOpen(true)}><Plus size={14} />{t('memoNew')}</Button>
+      </div>
+      {notice && <p className={`m-0 rounded-md border p-2 text-xs ${notice.tone === 'ok' ? 'border-success bg-secondary text-success' : 'border-destructive bg-destructive-soft text-destructive'}`} role={notice.tone === 'ok' ? 'status' : 'alert'}>{notice.text}</p>}
 
       {client.balanceMad !== undefined && (
         <section className="grid gap-1">
@@ -296,7 +363,13 @@ export function ClientPanel({
       )}
       {!orders && !loadError && <p className="m-0 text-xs text-subtle" role="status">{t('mapLoadingOrders')}</p>}
 
-      {orders && (
+      <div className="flex gap-1 overflow-x-auto border-b border-border [scrollbar-width:none]" role="tablist">
+        {([['orders', t('navOrders')], ['deliveries', `${t('navDeliveries')} (${notes.filter((note) => note.status === 'ready' || note.status === 'dispatched').length})`], ['invoices', `${t('navInvoices')} (${invoices.filter((invoice) => invoice.balanceMad > 0).length})`]] as [Tab, string][]).map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 text-xs font-semibold ${tab === id ? 'border-primary text-primary' : 'border-transparent text-subtle hover:text-foreground'}`}>{label}</button>
+        ))}
+      </div>
+
+      {tab === 'orders' && orders && (
         <>
           <section className="grid gap-2">
             <h3 className="m-0 text-label font-bold text-subtle">{t('openOrders')} ({open.length})</h3>
@@ -312,6 +385,65 @@ export function ClientPanel({
           </section>
         </>
       )}
+
+      {tab === 'deliveries' && (
+        <ul className="m-0 grid list-none gap-2 p-0">
+          {notes.length === 0 && <li className="text-xs text-subtle">{t('noDeliveriesYet')}</li>}
+          {notes.map((note) => (
+            <li key={note.id} className="grid gap-2 rounded-md border border-border p-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong dir="ltr">{note.documentNumber}</strong>
+                <Badge variant={note.status === 'delivered' ? 'success' : note.status === 'failed' ? 'destructive' : note.status === 'dispatched' ? 'warning' : 'secondary'}>{t(note.status === 'ready' ? 'deliveryReady' : note.status === 'dispatched' ? 'deliveryDispatched' : note.status === 'delivered' ? 'delivered' : 'deliveryFailed')}</Badge>
+              </div>
+              <p className="m-0 text-subtle">{note.lines.map((line) => `${line.name} × ${line.quantity}`).join(', ')} · {formatMad(note.totalMad, locale)}</p>
+              {(note.status === 'ready' || note.status === 'dispatched') && (
+                <div className="flex flex-wrap gap-1.5">
+                  {note.status === 'ready' && <Button type="button" size="sm" variant="primary" disabled={pendingId === note.id} onClick={() => void noteAction(note, { action: 'dispatch' }, t('deliveryDispatchedOk'))}>{t('dispatchAction')}</Button>}
+                  {note.status === 'dispatched' && <Button type="button" size="sm" variant="primary" onClick={() => setFinalizeTarget({ id: note.id, documentNumber: note.documentNumber, clientName: client.name, lines: note.lines })}>{t('finalizeTitle')}</Button>}
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setFailTarget(note)}>{t('markFailed')}</Button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {tab === 'invoices' && (
+        <ul className="m-0 grid list-none gap-2 p-0">
+          {invoices.length === 0 && <li className="text-xs text-subtle">{t('noInvoices')}</li>}
+          {invoices.map((invoice) => (
+            <li key={invoice.id} className="grid gap-2 rounded-md border border-border p-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong dir="ltr">{invoice.documentNumber}</strong>
+                <span className="flex gap-1"><Badge variant={invoice.status === 'paid' ? 'success' : invoice.status === 'partial' ? 'warning' : 'secondary'}>{t(invoice.status === 'paid' ? 'paid' : invoice.status === 'partial' ? 'partiallyPaid' : 'unpaid')}</Badge>{invoice.overdue && <Badge variant="destructive">{t('overdue')}</Badge>}</span>
+              </div>
+              <p className="m-0 text-subtle">{t('total')}: {formatMad(invoice.totalMad, locale)} · {t('paid')}: {formatMad(invoice.paidMad, locale)} · {t('balanceDue')}: {formatMad(invoice.balanceMad, locale)}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {invoice.balanceMad > 0 && <Button type="button" size="sm" variant="primary" onClick={() => setPayTarget(invoice)}>{t('recordPayment')}</Button>}
+                <Button type="button" size="sm" variant="secondary" onClick={() => setAdjustTarget(invoice)}>{t('adjAdjust')}</Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <MemoDialog open={memoOpen} clientId={client.id} onClose={() => setMemoOpen(false)} onDone={(text) => { setMemoOpen(false); setTab('deliveries'); done(text); }} />
+      <FinalizeDeliveryDialog note={finalizeTarget} onClose={() => setFinalizeTarget(null)} onDone={(text) => { setFinalizeTarget(null); setTab('invoices'); done(text); }} />
+      <PayInvoiceDialog invoice={payTarget} onClose={() => setPayTarget(null)} onDone={(text) => { setPayTarget(null); done(text); }} />
+      <AdjustInvoiceDialog invoice={adjustTarget} onClose={() => setAdjustTarget(null)} onDone={(text) => { setAdjustTarget(null); done(text); }} />
+      <ReasonDialog
+        open={failTarget !== null}
+        title={`${t('markFailed')} ${failTarget?.documentNumber ?? ''}`}
+        hint={t('failDeliveryHint')}
+        label={t('failureReason')}
+        onClose={() => setFailTarget(null)}
+        onSubmit={async (reason) => {
+          if (!failTarget) return null;
+          const failure = await noteAction(failTarget, { action: 'fail', reason }, t('deliveryFailedOk'));
+          if (!failure) setFailTarget(null);
+          return failure;
+        }}
+      />
     </aside>
   );
 }

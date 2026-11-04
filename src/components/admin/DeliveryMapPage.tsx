@@ -113,7 +113,7 @@ export function DeliveryMapPage() {
 
   const selectClient = useCallback((id: string | null) => {
     setSelectedId(id);
-    setExpanded(false);
+    setExpanded(typeof window !== 'undefined' && window.matchMedia('(min-width: 761px)').matches);
   }, []);
 
   useEffect(() => {
@@ -349,7 +349,7 @@ export function DeliveryMapPage() {
       )}
 
       {editingClient && (
-        <div className="absolute inset-x-3 bottom-3 z-[3] mx-auto grid max-w-md gap-2 rounded-2xl border border-border bg-card p-3.5 shadow-popover" role="region" aria-label={t('mapMovePin')}>
+        <div className="absolute inset-x-3 bottom-3 z-[3] mx-auto grid max-w-md gap-2 rounded-lg bg-popover shadow-popover p-3.5 shadow-popover" role="region" aria-label={t('mapMovePin')}>
           <div className="flex items-start justify-between gap-2">
             <div className="grid min-w-0 gap-0.5">
               <strong className="truncate text-sm text-foreground">{editingClient.name}</strong>
@@ -836,7 +836,7 @@ function syncBuildings(map: MapboxMap, on: boolean) {
       type: 'fill-extrusion',
       minzoom: 14,
       paint: {
-        'fill-extrusion-color': '#c9d4cd',
+        'fill-extrusion-color': '#d6d6d6',
         'fill-extrusion-height': ['get', 'height'],
         'fill-extrusion-base': ['get', 'min_height'],
         'fill-extrusion-opacity': 0.8,

@@ -1,6 +1,6 @@
 # Elbaraka Operations
 
-Next.js workspace prototype for Elbaraka Epices, a spice manufacturer and distributor in Morocco.
+Operations app for Elbaraka Epices, a spice manufacturer and distributor in Morocco: materials and recipes, finished products, client orders, production, delivery notes, driver memos, invoices and payments.
 
 ## Local setup
 
@@ -8,31 +8,46 @@ Next.js workspace prototype for Elbaraka Epices, a spice manufacturer and distri
 2. Copy `.env.examples` to `.env.local` and fill in your Supabase project URL, publishable key, and server-only secret key. Never use `NEXT_PUBLIC_` for the secret key.
 3. Start the application with `npm run dev`.
 
-The signed-in catalog, client and supplier directories, and read-only inventory balances are database-backed. Other operational screens and transactions remain browser-local previews and are not for production use. With Supabase configured, sign-in uses cookie-backed Auth and the admin invite endpoint requires an active manager membership. The demo data in the `elbaraka-preview` workspace is read-only for anonymous database access. Do not use demo records as real business data.
+Everything is database-backed (Supabase/Postgres). There is no browser-only preview mode: without Supabase configuration `/staff` redirects to the login page with a configuration error. Sign-in uses cookie-backed Auth and every staff API resolves the caller's active workspace membership and role server-side.
 
 The locale defaults to English and supports Arabic with right-to-left layout. Currency defaults to Moroccan dirham (MAD). These are interface defaults; confirm tax, invoice numbering, accounting, and legal document requirements with your Moroccan accountant before using invoices commercially.
+
+## Running for several devices
+
+`npm run dev` is tied to the terminal that started it: when that terminal or editor session closes (for example when you reconnect from another device), the server stops and the forwarded port goes dead. Two `next dev` processes on the same folder also fight over `.next`, and each uses ~1 GB of memory, so a low-memory machine may kill one of them.
+
+For phones, tablets and other people, run the production build as a detached service instead:
+
+- `npm run serve`: build if needed and start on `0.0.0.0:3000`, detached from the terminal (logs in `.run/server.log`).
+- `npm run serve:restart` after code changes, `npm run serve:stop`, `npm run serve:status`, `npm run serve:logs`.
+- Stop any `next dev` on the same port first; set `PORT=3100` to use another port.
+- In a Codespace, other devices must be signed in to GitHub, or you can make the port public from the Ports panel (anyone with the link can then reach the app, so stop it when done).
+
+For development with hot reload, use `npm run dev:lan` (listens on all interfaces; other origins are allowed in `next.config.ts`).
 
 ## Shared UI components
 
 The app uses a customized shadcn/ui component set built on Tailwind CSS and Radix UI. Shared primitives live in [`src/components/ui`](src/components/ui), with brand color tokens in `src/app/globals.css` and component aliases in `components.json`. Reuse these primitives for buttons, fields, selects, dialogs, tables, badges, and cards instead of adding new global selectors or one-off controls. `globals.css` holds design tokens only (colors, radii, font sizes, shadows); use semantic utilities such as `bg-card`, `text-muted-foreground`, `border-border` and `text-caption` instead of hex values, and do not add component CSS or global selectors.
 
-## Supabase database and demo fixtures
+## Supabase database
 
-The Supabase migrations create the canonical `erp_*` and `inventory_*` tables alongside the legacy tables; they do not convert the legacy `products`, orders, or invoices. Back up the project and review/apply migrations before using the database. The legacy tables should remain restricted until their data and policies are reviewed.
+Apply the migrations in `supabase/migrations` in order (back up first). They create the canonical `erp_*` and `inventory_*` tables and all transactional functions (stock is an append-only movement ledger; documents are created through `security definer` RPCs that check the caller's role).
 
-To insert the synthetic preview fixtures manually, run [`supabase/seed.sql`](supabase/seed.sql) in the Supabase SQL Editor after applying the schema migrations. The demo-workspace migration already inserts matching fixed-ID fixtures, so this script safely does nothing for rows that are already present. It only targets the `elbaraka-preview` workspace and does not write to legacy tables. Re-running it does not overwrite existing rows. Never treat its stock or documents as real business records.
+- `20261105000100_driver_workflow_prices_labels.sql` adds the `label` material type, EAN on pack sizes, the per-client price list, driver permissions, memo deliveries and the one-step "deliver, invoice and collect payment" function.
+- `20261105000300_recipe_directory_production_link.sql` adds the recipe directory (reusable formulas) and links production batches to the orders they were planned for.
+- Apply all three before deploying the matching app version: the app reads the new `ean` and `for_order_ids` columns.
+- `20261105000200_drop_legacy_tables.sql` is **destructive**: it drops the original prototype tables (`clients`, `products`, `order_notes`, `order_note_items`, `invoices`, `invoice_items`), which the app no longer reads. Run it only after backing up and confirming nothing in them is needed.
+- `erp_workspaces.default_tax_rate_percent` (default 0) is the tax rate applied to invoices a driver issues. Set it with your accountant's guidance, for example `update erp_workspaces set default_tax_rate_percent = 20 where code = '...'`.
 
-The newer [catalog migration](supabase/migrations/20261026231500_catalog_products_categories.sql) creates a private Elbaraka workspace and database-backed master product catalog with manager-only edits. After applying it, create the first confirmed Auth user, replace the example email and run `supabase/bootstrap_first_manager.sql`, then run `supabase/catalog_seed.sql` to add the supplied Arabic product names. Those products start uncategorized, with gram stock units and no assumed size or price. Managers can add categories and multiple g/kg variants at `/admin/catalog`; other active workspace users can sign in and view the catalog. User invitations and role management are available at `/admin/users`.
+Demo fixtures (`supabase/seed.sql`, `supabase/demo_data/`) are optional and only target the demo/`UXDEMO` data; never treat them as business records.
 
-The Supabase catalog, client and supplier master data, and ledger-derived inventory balances are backed by Postgres. Stock-changing commands, orders, purchasing transactions, production, invoices, and returns still use browser preview data and are not yet database-backed.
+After the first confirmed Auth user exists, run `supabase/bootstrap_first_manager.sql` (replace the example email) and optionally `supabase/catalog_seed.sql` for the Arabic product list. Managers invite purchasing and delivery users at `/staff/access`.
 
-## Roles in the prototype
+## Roles
 
-- Owner/manager: all work areas and role-visibility configuration.
-- Purchasing: inventory shortages, supplier purchase orders, and production material demand.
-- Delivery: order picking, dispatch, delivery notes, and customer returns.
-
-The role selector appears only in preview mode and changes local preview visibility; it is not an authorization boundary. Signed-in users are resolved from active workspace membership, and live client, supplier, and inventory endpoints apply server-side role and workspace checks. Other transaction workflows remain preview-only until their database-backed replacements are completed. Dashboard visibility is not a substitute for RLS or authorization.
+- Manager: everything, including users, prices, orders, production and finance.
+- Purchasing: catalog, inventory, recipes, suppliers, purchase orders and production.
+- Delivery (driver): sees the orders assigned to them; writes memos; creates delivery notes for their own orders; delivers, invoices and takes payment; adds credits and returns on their own invoices. Scope is enforced in the database functions, not only in the UI.
 
 ## Auth setup
 
@@ -54,11 +69,17 @@ To display tiles, set `MAPBOX_PUBLIC_ACCESS_TOKEN` in `.env.local` to a restrict
 
 ## Main workflows
 
-- Item catalog: raw materials and blends are stocked in grams; packaging and finished sellable SKUs are stocked by each.
-- Recipes: blend batch formulas and finished-good ingredient/packaging requirements.
-- Purchasing: supplier orders and receiving preview, with outstanding quantities considered in purchase suggestions.
-- Production: suggested production quantities and recipe-expanded raw-material/packaging needs.
-- Sales and delivery: customer order notes reserve finished stock; delivery notes record dispatch.
-- Finance and returns: MAD invoice previews, payment recording, return inspection, and stock release preview.
+1. **Materials**: raw materials and blends are stocked in grams; packaging and labels are stocked by each. Add them in Inventory.
+2. **Recipes**: a recipe lists what is consumed to make a blend (spices) or a packed product (blend or spice + packaging + label). Versions are immutable once approved.
+3. **Products**: categories, products and pack sizes (weight, SKU, EAN, price) in Catalog; each pack size is linked to a finished-goods stock item. Clients order these products on the home page.
+4. **Orders and production**: orders reserve finished stock when confirmed; shortages show what must be produced and which materials are missing. Production orders consume recipe components and add finished stock.
+5. **Delivery**: a delivery note takes all remaining order lines or only the lines and quantities you choose; the rest stays on the order for another note.
+6. **Driver memo**: a driver writes a memo (client, products, quantities). Prices are suggested from what that client paid before (the latest invoiced or manually set price), then from the list price. A memo is an on-the-spot order plus a dispatched delivery note.
+7. **Deliver and invoice**: at the door the driver enters anything not delivered (it returns to the order for a later delivery), fixes prices, issues the invoice and records payment (paid, part paid or unpaid) in one step.
+8. **Pricing**: a product's *base price* (set on its pack size) is what new clients pay. Materials have a *purchase price*: enter it when creating the item or update it in Market prices (purchase orders also record it). A product's cost is calculated from its approved recipe (materials, packaging, labels, blends), so margin = price - cost. Each invoice stores the price a client paid, and that client price is suggested on the next memo and used on their next order; managers can also set or reset a client's price in Market prices > Margins > product (with margin per client and what each client was invoiced over the last 90 days).
+9. **Recipe directory**: save reusable formulas in Recipes and apply one to a blend or product to start its draft recipe.
+10. **Production for orders**: the shortages panel (Purchasing) can plan a production batch for the missing quantity; the batch shows which orders it was planned for.
+11. **Client workspace**: selecting a client on the map opens their orders, delivery notes (dispatch, deliver and invoice, fail) and invoices (payments, credits), plus a New memo button.
+12. **After the invoice**: invoices are not edited in place. Corrections are credit adjustments (return credit, discount, correction, refund) and returns, and payments can be added at any time.
 
 See [the enterprise workplan](docs/enterprise-workplan.md) for the phased production architecture and data migration safeguards.

@@ -66,7 +66,19 @@ export function LiveOverviewPage({ role, onNavigate }: { role: WorkspaceRole; on
       </p>
     );
   }
-  if (!overview) return <p className="m-0 text-sm text-subtle" role="status">{t('mapLoadingOrders')}</p>;
+  if (!overview) return (
+    <div className="grid gap-4" role="status" aria-label={t('mapLoadingOrders')}>
+      <span className="sr-only">{t('mapLoadingOrders')}</span>
+      <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-card sm:grid-cols-4" aria-hidden="true">
+        {Array.from({ length: 4 }, (_, index) => <div className="grid min-h-28 content-center gap-3 border-e border-border p-4 last:border-e-0" key={index}>
+          <span className="h-3 w-2/3 animate-pulse rounded bg-muted" />
+          <span className="h-7 w-1/2 animate-pulse rounded bg-muted" />
+          <span className="h-3 w-1/3 animate-pulse rounded bg-muted" />
+        </div>)}
+      </div>
+      <div className="h-44 animate-pulse rounded-xl border border-border bg-card" aria-hidden="true" />
+    </div>
+  );
 
   const metrics = role === 'manager'
     ? [
@@ -132,12 +144,13 @@ export function LiveOverviewPage({ role, onNavigate }: { role: WorkspaceRole; on
       : [
         { page: 'orders' as const, label: t('flowSales'), detail: `${number(overview.readyToDeliver)} ${t('flowOpenOrderCount')}`, status: t(overview.readyToDeliver > 0 ? 'flowInProgress' : 'flowWaiting') },
         { page: 'deliveries' as const, label: t('flowDelivery'), detail: `${number(overview.activeDeliveryNotes)} ${t('flowDeliveryNoteCount')}`, status: t(overview.activeDeliveryNotes > 0 ? 'flowInProgress' : 'flowWaiting') },
+        { page: 'invoices' as const, label: t('flowFinance'), detail: t('finalizeTitle'), status: t('flowReady') },
         { page: 'returns' as const, label: t('flowReturns'), detail: `${number(overview.pendingReturns)} ${t('flowReturnCount')}`, status: t(overview.pendingReturns > 0 ? 'flowInProgress' : 'flowReady') },
       ];
 
   return (
-    <div className="grid gap-[18px]">
-      <section className="border-y border-border py-4" aria-label={t('flowTitle')}>
+    <div className="grid gap-5">
+      <section className="rounded-xl border border-border bg-card px-4 py-4 sm:px-5" aria-label={t('flowTitle')}>
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
           <div>
             <h2 className="m-0 text-base font-bold text-foreground">{t('flowTitle')}</h2>
@@ -164,16 +177,16 @@ export function LiveOverviewPage({ role, onNavigate }: { role: WorkspaceRole; on
           ))}
         </ol>
       </section>
-      <section className="grid grid-cols-2 overflow-hidden rounded-[9px] border border-border bg-card min-[761px]:grid-cols-4" aria-label={t('operations')}>
+      <section className="grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-card min-[761px]:grid-cols-4" aria-label={t('operations')}>
         {metrics.map((metric) => (
-          <div className="grid min-h-[102px] content-center gap-1 border-b border-e border-border p-[14px] min-[761px]:min-h-[114px] min-[761px]:border-b-0 min-[761px]:px-[21px] min-[761px]:py-[17px]" key={metric.label}>
+          <div className="grid min-h-[102px] content-center gap-1 border-b border-e border-border p-[14px] min-[761px]:min-h-[114px] min-[761px]:border-b-0 min-[761px]:px-0 min-[761px]:py-[17px]" key={metric.label}>
             <span className="text-label font-medium text-subtle">{metric.label}</span>
-            <strong>{metric.value}</strong>
+            <strong className="text-2xl font-bold leading-none tabular-nums text-foreground">{metric.value}</strong>
             <span className="text-caption text-subtle">{metric.foot}</span>
           </div>
         ))}
       </section>
-      <Card className="grid gap-3 rounded-[9px] border border-border bg-card px-[21px] py-5">
+      <Card className="grid gap-3 rounded-xl border border-border bg-card px-4 py-4 sm:px-5 sm:py-5">
         <div className="flex items-center justify-between gap-3">
           <h2 className="m-0 text-base font-bold">{t(role === 'delivery' ? 'openOrders' : 'lowStock')}</h2>
           <Button type="button" variant="outline" size="sm" onClick={() => onNavigate(attentionPage)}>{t(role === 'delivery' ? 'navOrders' : role === 'purchasing' ? 'purchasing' : 'navInventory')}</Button>

@@ -45,7 +45,7 @@ export async function GET(request: NextRequest) {
         .eq('is_active', true)
         .order('name_ar'),
       admin.from('erp_product_sizes')
-        .select('id, product_id, size_g, sku, sale_price_mad, inventory_item_id')
+        .select('id, product_id, size_g, sku, ean, sale_price_mad, inventory_item_id')
         .eq('workspace_id', membership.workspace_id)
         .eq('is_active', true)
         .not('sale_price_mad', 'is', null)
@@ -70,6 +70,17 @@ export async function GET(request: NextRequest) {
     if (itemsError) return NextResponse.json({ error: 'Could not verify sellable products.' }, { status: 503 });
 
     const itemsById = new Map((inventoryItems ?? []).map((item) => [item.id, item]));
+
+    // Each store sees its own agreed price when it has one (learned from past invoices).
+    const { data: clientPrices, error: pricesError } = itemIds.length
+      ? await admin.from('erp_client_prices')
+        .select('item_id, price_mad')
+        .eq('workspace_id', membership.workspace_id)
+        .eq('client_id', clientId)
+        .in('item_id', itemIds)
+      : { data: [], error: null };
+    if (pricesError) return NextResponse.json({ error: 'Could not load store prices.' }, { status: 503 });
+    const clientPriceByItem = new Map((clientPrices ?? []).map((row) => [row.item_id, Number(row.price_mad)]));
     const products = candidateSizes.flatMap((size) => {
       const product = productById.get(size.product_id);
       const item = size.inventory_item_id ? itemsById.get(size.inventory_item_id) : null;
@@ -82,7 +93,8 @@ export async function GET(request: NextRequest) {
         nameAr: product.name_ar,
         sizeG: Number(size.size_g),
         sku: size.sku ?? item?.sku ?? '',
-        priceMad: Number(size.sale_price_mad),
+        ean: size.ean ?? '',
+        priceMad: (size.inventory_item_id ? clientPriceByItem.get(size.inventory_item_id) : undefined) ?? Number(size.sale_price_mad),
       }];
     });
 

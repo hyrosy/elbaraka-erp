@@ -4,14 +4,14 @@ type Db = Awaited<ReturnType<typeof getSupabaseServerClient>>;
 
 export type Tick = { itemId: string; supplierId: string | null; price: number; at: number; source: string };
 export type MaterialRow = {
-  id: string; sku: string; name: string; type: 'raw_material' | 'packaging'; unit: 'kg' | 'each';
+  id: string; sku: string; name: string; type: 'raw_material' | 'packaging' | 'label'; unit: 'kg' | 'each';
   price: number | null; lastAt: string | null; change24h: number | null; change7d: number | null; change30d: number | null;
   high30: number | null; low30: number | null; avg30: number | null; spark: number[];
   bestPrice: number | null; bestSupplierId: string | null;
   suppliers: { supplierId: string | null; name: string; price: number; at: string; source: string; deltaToBest: number | null }[];
 };
 export type MarginRow = {
-  sizeId: string; name: string; sizeG: number; sku: string; priceMad: number; costMad: number | null;
+  sizeId: string; itemId: string | null; name: string; sizeG: number; sku: string; priceMad: number; costMad: number | null;
   marginMad: number | null; marginPct: number | null; missing: { sku: string; name: string }[];
 };
 export type ItemInfo = { id: string; sku: string; name: string; type: string; baseUnit: string };
@@ -59,7 +59,7 @@ export function buildMaterialRows(items: ItemInfo[], ticks: Tick[], suppliers: M
   for (const tick of ticks) byItem.set(tick.itemId, [...(byItem.get(tick.itemId) ?? []), tick]);
 
   return items
-    .filter((item) => item.type === 'raw_material' || item.type === 'packaging')
+    .filter((item) => item.type === 'raw_material' || item.type === 'packaging' || item.type === 'label')
     .map((item) => {
       const factor = unitFactor(item.baseUnit);
       const series = byItem.get(item.id) ?? [];
@@ -83,7 +83,7 @@ export function buildMaterialRows(items: ItemInfo[], ticks: Tick[], suppliers: M
       const best = named.length ? named.reduce((min, quote) => (quote.price < min.price ? quote : min)) : null;
 
       return {
-        id: item.id, sku: item.sku, name: item.name, type: item.type as 'raw_material' | 'packaging', unit: (factor === 1000 ? 'kg' : 'each') as 'kg' | 'each',
+        id: item.id, sku: item.sku, name: item.name, type: item.type as 'raw_material' | 'packaging' | 'label', unit: (factor === 1000 ? 'kg' : 'each') as 'kg' | 'each',
         price, lastAt: last ? new Date(last.at).toISOString() : null,
         change24h: change(1), change7d: change(7), change30d: change(30),
         high30: values.length ? round(Math.max(...values) * factor, 4) : null,
@@ -104,7 +104,7 @@ export function buildMaterialRows(items: ItemInfo[], ticks: Tick[], suppliers: M
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-type RecipeRow = { id: string; outputItemId: string; outputQuantity: number; components: { itemId: string; quantity: number }[] };
+export type RecipeRow = { id: string; outputItemId: string; outputQuantity: number; components: { itemId: string; quantity: number }[] };
 
 export async function loadRecipes(supabase: Db, workspaceId: string): Promise<Map<string, RecipeRow>> {
   const { data: recipes, error } = await supabase
@@ -189,7 +189,7 @@ export async function loadMargins(supabase: Db, workspaceId: string, itemCost: (
     const cost = size.inventory_item_id ? itemCost(size.inventory_item_id) : { unitCost: null, missing: [] };
     const marginMad = cost.unitCost === null ? null : round(priceMad - cost.unitCost);
     return [{
-      sizeId: size.id, name: product.name || product.name_ar, sizeG: num(size.size_g), sku: size.sku ?? '', priceMad,
+      sizeId: size.id, itemId: size.inventory_item_id, name: product.name || product.name_ar, sizeG: num(size.size_g), sku: size.sku ?? '', priceMad,
       costMad: cost.unitCost === null ? null : round(cost.unitCost),
       marginMad, marginPct: marginMad === null || priceMad <= 0 ? null : round((marginMad / priceMad) * 100, 1),
       missing: cost.missing,

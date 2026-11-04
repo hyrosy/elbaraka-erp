@@ -180,7 +180,7 @@ export function ClientOperations({
   );
 }
 
-function ReasonDialog({ open, title, hint, label, onClose, onSubmit }: {
+export function ReasonDialog({ open, title, hint, label, onClose, onSubmit }: {
   open: boolean; title: string; hint: string; label: string; onClose: () => void; onSubmit: (reason: string) => Promise<string | null>;
 }) {
   const { t } = useLocale();

@@ -14,7 +14,7 @@ export async function GET() {
     // The custom Studio style comes from the `style` env var; fall back to a stock style.
     const style = process.env.style?.trim() || process.env.MAPBOX_STYLE?.trim();
     return NextResponse.json(
-      { token, style: style?.startsWith('mapbox://styles/') ? style : 'mapbox://styles/mapbox/streets-v12' },
+      { token, style: style?.startsWith('mapbox://styles/') ? style : 'mapbox://styles/mapbox/light-v11' },
       { headers: { 'Cache-Control': 'private, no-store' } },
     );
   } catch (error) {

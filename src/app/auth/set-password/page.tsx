@@ -9,6 +9,7 @@ import { KeyRound } from 'lucide-react';
 import Link from 'next/link';
 import { getSupabasePublicConfig } from '@/lib/supabase/config';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browser';
+import { AuthFrame } from '@/components/auth/AuthFrame';
 
 export default function SetPasswordPage() {
   const [password, setPassword] = useState('');
@@ -53,8 +54,8 @@ export default function SetPasswordPage() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-4 py-10 text-foreground" lang="en" dir="ltr">
-      <Card className="w-full max-w-md overflow-hidden rounded-xl shadow-lg">
+    <AuthFrame locale="en" direction="ltr">
+      <Card className="w-full overflow-hidden rounded-lg border-0">
         <CardHeader className="items-center gap-3 px-6 pb-5 pt-8 text-center sm:px-8">
           <span className="flex size-11 items-center justify-center rounded-full bg-secondary text-primary" aria-hidden="true">
             <KeyRound size={20} />
@@ -90,6 +91,6 @@ export default function SetPasswordPage() {
           </div>
         </CardContent>
       </Card>
-    </main>
+    </AuthFrame>
   );
 }

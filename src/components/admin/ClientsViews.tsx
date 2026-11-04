@@ -262,7 +262,7 @@ export function ClientsViews({ clients, canManage, saving, onEdit, onToggle, onA
   );
 
   const clientCard = (client: ViewClient, compact = false) => (
-    <Card key={client.id} className={`grid gap-2 p-3 ${client.is_active ? '' : 'opacity-75'}`}>
+    <Card key={client.id} className={`item-rule grid gap-2 py-3 ${client.is_active ? '' : 'opacity-75'}`}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <Link href={clientPath(client.id)} className="block truncate text-sm font-bold text-foreground no-underline hover:text-primary hover:underline">{client.name}</Link>
@@ -359,7 +359,7 @@ export function ClientsViews({ clients, canManage, saving, onEdit, onToggle, onA
 
       {filtered.length > 0 && <div className="grid gap-2 min-[761px]:hidden">
         {filtered.slice(0, mobileLimit).map((client) => (
-          <Card key={client.id} className={`grid gap-3 p-3.5 ${client.is_active ? '' : 'opacity-75'}`}>
+          <Card key={client.id} className={`item-rule grid gap-3 py-3.5 ${client.is_active ? '' : 'opacity-75'}`}>
             <div className="flex min-w-0 items-start justify-between gap-2">
               <div className="min-w-0">
                 {canManage
@@ -475,7 +475,7 @@ export function ClientsViews({ clients, canManage, saving, onEdit, onToggle, onA
               <h3 className="m-0 text-xs font-bold text-foreground">{group.label} <span className="font-normal text-subtle">· {group.clients.length}</span></h3>
               <div className="grid gap-2 min-[900px]:grid-cols-2">
                 {group.clients.map((client) => (
-                  <Card key={client.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
+                  <Card key={client.id} className="item-rule flex flex-wrap items-center justify-between gap-2 py-3">
                     <div className="min-w-0">
                       <Link href={clientPath(client.id)} className="block truncate text-sm font-bold text-foreground no-underline hover:text-primary hover:underline">{client.name}</Link>
                       <small className="text-caption text-subtle">{t('cvLastOrder')}: {dateLabel(client.metrics?.lastOrderAt)} · {client.metrics?.orderCount ?? 0} {t('cvOrdersCount')}</small>

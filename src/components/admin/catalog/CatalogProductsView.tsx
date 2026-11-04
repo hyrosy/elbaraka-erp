@@ -15,13 +15,13 @@ import { useLocale } from '../LocaleContext';
 import { type CatalogProduct, type CatalogSize, formatPackSize, useCatalogData } from './useCatalogData';
 
 type ProductDraft = { id: string; nameAr: string; name: string; stockUnit: 'g' | 'kg'; categoryId: string | null; isActive: boolean };
-type SizeDraft = { id: string; productId: string; value: string; unit: 'g' | 'kg'; sku: string; price: string; isActive: boolean };
+type SizeDraft = { id: string; productId: string; value: string; unit: 'g' | 'kg'; sku: string; ean: string; price: string; isActive: boolean };
 type StatusFilter = 'all' | 'active' | 'inactive' | 'unlinked';
 
 const EMPTY_PRODUCT: ProductDraft = { id: '', nameAr: '', name: '', stockUnit: 'g', categoryId: null, isActive: true };
 
 function sizeToDraft(productId: string, size?: CatalogSize): SizeDraft {
-  if (!size) return { id: '', productId, value: '', unit: 'g', sku: '', price: '', isActive: true };
+  if (!size) return { id: '', productId, value: '', unit: 'g', sku: '', ean: '', price: '', isActive: true };
   const grams = Number(size.size_g);
   const exactKg = grams >= 1000 && grams % 1000 === 0;
   return {
@@ -30,6 +30,7 @@ function sizeToDraft(productId: string, size?: CatalogSize): SizeDraft {
     value: String(exactKg ? grams / 1000 : grams),
     unit: exactKg ? 'kg' : 'g',
     sku: size.sku ?? '',
+    ean: size.ean ?? '',
     price: size.sale_price_mad === null ? '' : String(size.sale_price_mad),
     isActive: size.is_active,
   };
@@ -76,7 +77,7 @@ export function CatalogProductsView({ canManage }: { canManage: boolean }) {
       const matchesText = !needle
         || product.name_ar.toLocaleLowerCase().includes(needle)
         || product.name.toLocaleLowerCase().includes(needle)
-        || sizes.some((size) => (size.sku ?? '').toLocaleLowerCase().includes(needle));
+        || sizes.some((size) => (size.sku ?? '').toLocaleLowerCase().includes(needle) || (size.ean ?? '').includes(needle));
       const matchesCategory = categoryFilter === 'all'
         || (categoryFilter === 'none' ? product.category_id === null : product.category_id === categoryFilter);
       const matchesStatus = statusFilter === 'all'
@@ -138,6 +139,7 @@ export function CatalogProductsView({ canManage }: { canManage: boolean }) {
       sizeValue: Number(sizeDraft.value),
       sizeUnit: sizeDraft.unit,
       sku: sizeDraft.sku,
+      ean: sizeDraft.ean,
       salePriceMad: sizeDraft.price,
     }), 'catSavedSize');
     if (ok) setSizeDraft(null);
@@ -152,6 +154,7 @@ export function CatalogProductsView({ canManage }: { canManage: boolean }) {
       sizeValue: Number(draft.value),
       sizeUnit: draft.unit,
       sku: size.sku,
+      ean: size.ean,
       salePriceMad: size.sale_price_mad,
     }), 'catStateUpdated');
   };
@@ -182,7 +185,7 @@ export function CatalogProductsView({ canManage }: { canManage: boolean }) {
   return (
     <div className="grid gap-[18px]">
       <p className="m-0 max-w-4xl border-s-2 border-primary ps-3 text-xs leading-relaxed text-muted-foreground" role="note">{t('catalogPurposeHint')}</p>
-      <section className="grid grid-cols-2 overflow-hidden rounded-[9px] border border-border bg-card min-[761px]:grid-cols-4" aria-label={t('catProducts')}>
+      <section className="grid grid-cols-2 overflow-hidden rounded-lg border border-border bg-card min-[761px]:grid-cols-4" aria-label={t('catProducts')}>
         {tiles.map(([label, value]) => (
           <div key={label} className="grid gap-1 border-b border-e border-divider px-5 py-4">
             <span className="text-label text-subtle">{label}</span>
@@ -191,7 +194,7 @@ export function CatalogProductsView({ canManage }: { canManage: boolean }) {
         ))}
       </section>
 
-      <Card className="grid gap-3 rounded-[9px] border border-border bg-card p-[21px]">
+      <Card className="grid gap-3 rounded-lg border border-border bg-card py-[21px]">
         <div className="flex flex-wrap items-center gap-3">
           <Label className="flex min-h-10 min-w-[220px] flex-1 items-center gap-2 rounded-md border border-input bg-background px-3 text-muted-foreground">
             <Search size={16} aria-hidden="true" />
@@ -224,13 +227,13 @@ export function CatalogProductsView({ canManage }: { canManage: boolean }) {
       {notice && <p className="m-0 rounded-md border border-success/40 bg-secondary p-2.5 text-xs text-secondary-foreground" role="status">{notice}</p>}
       {failed && <p className="m-0 text-xs text-destructive" role="alert">{t('catLoadError')} <Button type="button" variant="link" onClick={() => void reload()}>{t('retry')}</Button></p>}
       {loading && catalog.products.length === 0 && !failed && <p className="m-0 text-sm text-subtle" role="status">{t('catLoading')}</p>}
-      {!loading && !failed && visible.length === 0 && <Card className="rounded-[9px] border border-dashed border-border bg-card/70 px-5 py-10 text-center text-sm text-subtle">{t('noCustomerProducts')}</Card>}
+      {!loading && !failed && visible.length === 0 && <Card className="rounded-lg border border-dashed border-border bg-card/70 px-5 py-10 text-center text-sm text-subtle">{t('noCustomerProducts')}</Card>}
 
       {visible.map((product) => {
         const sizes = sizesByProduct.get(product.id) ?? [];
         return (
-          <Card key={product.id} className={`overflow-hidden rounded-[9px] border border-border bg-card ${product.is_active ? '' : 'opacity-75'}`}>
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-divider px-[21px] py-4">
+          <Card key={product.id} className={`item-rule overflow-hidden rounded-none bg-card ${product.is_active ? '' : 'opacity-75'}`}>
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-divider px-0 py-4">
               <div className="grid min-w-0 gap-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="m-0 break-words text-base font-bold"><Link href={productPath(product.id)} className="text-foreground no-underline hover:text-primary hover:underline">{productName(product)}</Link></h2>
@@ -246,10 +249,10 @@ export function CatalogProductsView({ canManage }: { canManage: boolean }) {
                 </div>
               )}
             </div>
-            {sizes.length === 0 ? <p className="m-0 px-[21px] py-4 text-xs text-subtle">{t('catNoSizes')}</p> : (
+            {sizes.length === 0 ? <p className="m-0 px-0 py-4 text-xs text-subtle">{t('catNoSizes')}</p> : (
               <div className="divide-y divide-divider">
                 {sizes.map((size) => (
-                  <div key={size.id} className={`grid items-center gap-3 px-[21px] py-3 min-[900px]:grid-cols-[90px_minmax(110px,1fr)_100px_minmax(190px,1.4fr)_auto] ${size.is_active ? '' : 'opacity-60'}`}>
+                  <div key={size.id} className={`grid items-center gap-3 px-0 py-3 min-[900px]:grid-cols-[90px_minmax(110px,1fr)_100px_minmax(190px,1.4fr)_auto] ${size.is_active ? '' : 'opacity-60'}`}>
                     <strong dir="ltr" className="text-sm">{formatPackSize(size.size_g)}</strong>
                     <span dir="ltr" className="text-xs text-muted-foreground">{size.sku || '—'}</span>
                     <span dir="ltr" className="text-sm font-semibold">{size.sale_price_mad === null ? '—' : formatMad(Number(size.sale_price_mad))}</span>
@@ -332,6 +335,7 @@ export function CatalogProductsView({ canManage }: { canManage: boolean }) {
                 </div>
               </div>
               <Label className="grid gap-2 text-sm font-medium"><span>{t('catSku')} <small className="text-muted-foreground">{t('catOptional')}</small></span><Input value={sizeDraft.sku} onChange={(event) => setSizeDraft({ ...sizeDraft, sku: event.target.value.toUpperCase() })} maxLength={64} dir="ltr" /></Label>
+              <Label className="grid gap-2 text-sm font-medium"><span>{t('eanCode')} <small className="text-muted-foreground">{t('catOptional')}</small></span><Input value={sizeDraft.ean} onChange={(event) => setSizeDraft({ ...sizeDraft, ean: event.target.value.replace(/\D/g, '') })} maxLength={14} inputMode="numeric" pattern="([0-9]{8}|[0-9]{12,14})" title={t('eanInvalid')} dir="ltr" /></Label>
               <Label className="grid gap-2 text-sm font-medium"><span>{t('catPrice')} <small className="text-muted-foreground">{t('catOptional')}</small></span><Input type="number" min="0" step="0.01" value={sizeDraft.price} onChange={(event) => setSizeDraft({ ...sizeDraft, price: event.target.value })} dir="ltr" /></Label>
               <div className="flex justify-end gap-2 border-t border-border pt-4">
                 <Button type="button" variant="outline" onClick={() => setSizeDraft(null)}>{t('cancel')}</Button>

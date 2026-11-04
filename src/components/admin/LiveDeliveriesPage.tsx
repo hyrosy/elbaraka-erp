@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
+import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -10,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea';
 import type { TranslationKey } from '@/lib/i18n';
 import { formatMad } from '@/lib/workspace';
+import { FinalizeDeliveryDialog, MemoDialog, type FinalizeNote } from './DriverDeliveryDialogs';
 import { useLocale } from './LocaleContext';
 
 type NoteStatus = 'ready' | 'dispatched' | 'delivered' | 'failed';
@@ -23,7 +25,7 @@ type Note = {
   deliveredAt: string | null;
   failureReason: string | null;
   createdAt: string;
-  lines: { id: string; sku: string; name: string; quantity: number }[];
+  lines: { id: string; sku: string; name: string; quantity: number; unitPriceMad: number }[];
   totalMad: number;
 };
 
@@ -53,6 +55,8 @@ export function LiveDeliveriesPage() {
   const [shortTarget, setShortTarget] = useState<Note | null>(null);
   const [missing, setMissing] = useState<Record<string, string>>({});
   const [shortReason, setShortReason] = useState('');
+  const [memoOpen, setMemoOpen] = useState(false);
+  const [finalizeTarget, setFinalizeTarget] = useState<FinalizeNote | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -105,7 +109,10 @@ export function LiveDeliveriesPage() {
 
   return (
     <section className="grid gap-4 rounded-lg border border-border bg-card p-4">
-      <p className="m-0 text-xs text-subtle">{notes.length} {t('totalRecords')}{canManage ? ` · ${t('deliveryCreateHint')}` : ''}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="m-0 text-xs text-subtle">{notes.length} {t('totalRecords')}{canManage ? ` · ${t('deliveryCreateHint')}` : ''}</p>
+        <Button type="button" variant="primary" size="sm" onClick={() => setMemoOpen(true)}><Plus size={14} />{t('memoNew')}</Button>
+      </div>
       {message && <p className={`m-0 rounded-md border p-3 text-xs ${message.tone === 'ok' ? 'border-success bg-secondary text-success' : 'border-destructive bg-destructive-soft text-destructive'}`} role={message.tone === 'ok' ? 'status' : 'alert'}>{message.text}</p>}
       {notes.length === 0 ? <p className="m-0 text-xs text-subtle">{t('noDeliveriesYet')}</p> : (
         <div className="w-full overflow-x-auto rounded-md border border-border">
@@ -136,7 +143,8 @@ export function LiveDeliveriesPage() {
                   <TableCell>
                     <div className="flex flex-wrap gap-1.5">
                       {note.status === 'ready' && <Button type="button" variant="primary" size="sm" disabled={busyId === note.id} onClick={() => void act(note.id, { action: 'dispatch' }, t('deliveryDispatchedOk'))}>{t('dispatchAction')}</Button>}
-                      {note.status === 'dispatched' && <Button type="button" variant="primary" size="sm" disabled={busyId === note.id} onClick={() => void act(note.id, { action: 'deliver' }, t('deliveryDeliveredOk'))}>{t('markDeliveredAction')}</Button>}
+                      {note.status === 'dispatched' && <Button type="button" variant="primary" size="sm" disabled={busyId === note.id} onClick={() => setFinalizeTarget({ id: note.id, documentNumber: note.documentNumber, clientName: note.clientName, lines: note.lines })}>{t('finalizeTitle')}</Button>}
+                      {note.status === 'dispatched' && <Button type="button" variant="secondary" size="sm" disabled={busyId === note.id} onClick={() => void act(note.id, { action: 'deliver' }, t('deliveryDeliveredOk'))}>{t('markDeliveredAction')}</Button>}
                       {note.status === 'dispatched' && <Button type="button" variant="secondary" size="sm" disabled={busyId === note.id} onClick={() => { setMissing({}); setShortReason(''); setShortTarget(note); }}>{t('shortDeliver')}</Button>}
                       {(note.status === 'ready' || note.status === 'dispatched') && <Button type="button" variant="secondary" size="sm" disabled={busyId === note.id} onClick={() => { setReason(''); setFailTarget(note); }}>{t('markFailed')}</Button>}
                     </div>
@@ -147,6 +155,9 @@ export function LiveDeliveriesPage() {
           </Table>
         </div>
       )}
+
+      <MemoDialog open={memoOpen} onClose={() => setMemoOpen(false)} onDone={(text) => { setMemoOpen(false); setMessage({ tone: 'ok', text }); void load(); }} />
+      <FinalizeDeliveryDialog note={finalizeTarget} onClose={() => setFinalizeTarget(null)} onDone={(text) => { setFinalizeTarget(null); setMessage({ tone: 'ok', text }); void load(); }} />
 
       <Dialog open={shortTarget !== null} onOpenChange={(open) => { if (!open) setShortTarget(null); }}>
         <DialogContent className="sm:max-w-lg">

@@ -144,11 +144,19 @@ export async function POST(request: NextRequest) {
     const supabase = await getSupabaseServerClient();
 
     if (body.action === 'create') {
-      if (identity.role !== 'manager') return fail('Manager access required.', 403);
       if (!isUuid(body.orderId) || !isUuid(body.idempotencyKey)) return fail('Invalid delivery request.', 400);
+      // Optional partial delivery: only the listed order lines (and quantities) go on this note.
+      let lines: { orderLineId: string; quantity: number }[] | null = null;
+      if (body.lines !== undefined && body.lines !== null) {
+        const requested = body.lines;
+        const valid = Array.isArray(requested) && requested.length >= 1 && requested.length <= 100
+          && requested.every((entry) => isRecord(entry) && isUuid(entry.orderLineId) && Number.isInteger(entry.quantity) && (entry.quantity as number) > 0);
+        if (!valid) return fail('Check the delivery lines.', 400);
+        lines = (requested as Record<string, unknown>[]).map((entry) => ({ orderLineId: entry.orderLineId as string, quantity: entry.quantity as number }));
+      }
       const { data, error } = await supabase.rpc('erp_create_delivery_note', {
         p_order_id: body.orderId,
-        p_lines: null,
+        p_lines: lines,
         p_idempotency_key: body.idempotencyKey,
       });
       if (error) return rpcErrorResponse(error);

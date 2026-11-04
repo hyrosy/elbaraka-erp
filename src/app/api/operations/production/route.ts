@@ -54,7 +54,7 @@ export async function GET() {
     const [ordersResult, recipesResult] = await Promise.all([
       supabase
         .from('erp_production_orders')
-        .select('id, document_number, output_item_id, recipe_version, target_quantity, actual_quantity, status, created_at, started_at, completed_at')
+        .select('id, document_number, output_item_id, recipe_version, target_quantity, actual_quantity, status, created_at, started_at, completed_at, for_order_ids')
         .eq('workspace_id', identity.workspaceId)
         .order('created_at', { ascending: false })
         .limit(200),
@@ -80,7 +80,16 @@ export async function GET() {
       }
     }
 
+    const linkedIds = [...new Set((ordersResult.data ?? []).flatMap((order) => (order.for_order_ids as string[] | null) ?? []))];
+    const orderNumbers = new Map<string, string>();
+    if (linkedIds.length > 0) {
+      const linked = await supabase.from('erp_sales_orders').select('id, document_number').eq('workspace_id', identity.workspaceId).in('id', linkedIds);
+      if (linked.error) return fail('Could not load production orders.', 503);
+      for (const order of linked.data ?? []) orderNumbers.set(order.id, order.document_number);
+    }
+
     const orders = (ordersResult.data ?? []).map((order) => ({
+      forOrders: ((order.for_order_ids as string[] | null) ?? []).map((id) => orderNumbers.get(id) ?? '').filter(Boolean),
       id: order.id,
       documentNumber: order.document_number,
       itemName: items.get(order.output_item_id)?.name ?? '',
@@ -119,6 +128,20 @@ export async function POST(request: NextRequest) {
       const { data, error } = await supabase.rpc('erp_create_production_order', {
         p_output_item_id: body.itemId,
         p_target_quantity: body.targetQuantity,
+        p_idempotency_key: body.idempotencyKey,
+      });
+      if (error) return rpcErrorResponse(error);
+      return NextResponse.json({ orderId: data }, { status: 201, headers: NO_STORE });
+    }
+
+    if (body.action === 'planForOrders') {
+      const orderIds = body.orderIds;
+      if (!isUuid(body.itemId) || !isUuid(body.idempotencyKey) || typeof body.targetQuantity !== 'number'
+        || !Array.isArray(orderIds) || orderIds.length > 100 || !orderIds.every((id) => isUuid(id))) return fail('Invalid production request.', 400);
+      const { data, error } = await supabase.rpc('erp_plan_production_for_orders', {
+        p_output_item_id: body.itemId,
+        p_target_quantity: body.targetQuantity,
+        p_order_ids: orderIds,
         p_idempotency_key: body.idempotencyKey,
       });
       if (error) return rpcErrorResponse(error);

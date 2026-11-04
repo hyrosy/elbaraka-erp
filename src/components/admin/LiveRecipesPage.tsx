@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useLocale } from './LocaleContext';
+import { RecipeDirectory } from './RecipeDirectory';
 
 type Item = { id: string; sku: string; name: string; type: string; unit: string };
 type Recipe = {
@@ -20,7 +21,7 @@ type Recipe = {
 };
 type EditLine = { key: string; itemId: string; quantity: string };
 
-const COMPONENT_TYPES = ['raw_material', 'packaging', 'blend'];
+const COMPONENT_TYPES = ['raw_material', 'packaging', 'label', 'blend'];
 const OUTPUT_TYPES = ['blend', 'finished_good'];
 let lineCounter = 0;
 const newLine = (itemId = '', quantity = ''): EditLine => ({ key: `line-${++lineCounter}`, itemId, quantity });
@@ -112,6 +113,7 @@ export function LiveRecipesPage() {
   }
 
   return (
+    <div className="grid gap-4">
     <section className="grid gap-4 rounded-lg border border-border bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="m-0 max-w-xl text-xs text-subtle">{t('recipeVersionHint')}</p>
@@ -174,7 +176,7 @@ export function LiveRecipesPage() {
                 <div key={line.key} className="grid grid-cols-[1fr_100px_auto] items-center gap-2">
                   <Select value={line.itemId} onValueChange={(value) => setEditor((current) => (current ? { ...current, lines: current.lines.map((candidate) => (candidate.key === line.key ? { ...candidate, itemId: value } : candidate)) } : current))}>
                     <SelectTrigger aria-label={t('recipeComponentSelect')}><SelectValue placeholder={t('recipeComponentSelect')} /></SelectTrigger>
-                    <SelectContent>{inputs.filter((item) => item.id !== editor.outputItemId).map((item) => <SelectItem key={item.id} value={item.id}>{item.name} · {t(item.type === 'raw_material' ? 'rawMaterial' : item.type === 'blend' ? 'blend' : 'packaging')} ({item.unit})</SelectItem>)}</SelectContent>
+                    <SelectContent>{inputs.filter((item) => item.id !== editor.outputItemId).map((item) => <SelectItem key={item.id} value={item.id}>{item.name} · {t(item.type === 'raw_material' ? 'rawMaterial' : item.type === 'blend' ? 'blend' : item.type === 'label' ? 'label' : 'packaging')} ({item.unit})</SelectItem>)}</SelectContent>
                   </Select>
                   <Input type="number" min={0} step="0.001" aria-label={t('quantity')} value={line.quantity} onChange={(event) => setEditor((current) => (current ? { ...current, lines: current.lines.map((candidate) => (candidate.key === line.key ? { ...candidate, quantity: event.target.value } : candidate)) } : current))} />
                   <Button type="button" size="sm" variant="ghost" disabled={editor.lines.length === 1} onClick={() => setEditor((current) => (current ? { ...current, lines: current.lines.filter((candidate) => candidate.key !== line.key) } : current))}>{t('removeLine')}</Button>
@@ -199,5 +201,7 @@ export function LiveRecipesPage() {
         </DialogContent>
       </Dialog>
     </section>
+    <RecipeDirectory items={items} onApplied={() => void load()} />
+    </div>
   );
 }

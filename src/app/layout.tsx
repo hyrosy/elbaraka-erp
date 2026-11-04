@@ -1,17 +1,18 @@
 import type { Metadata, Viewport } from "next";
 import { PwaProvider } from "@/components/pwa/PwaProvider";
-import { IBM_Plex_Mono, Manrope } from "next/font/google";
+import { Albert_Sans, Tajawal } from "next/font/google";
 import "./globals.css";
 
-const manrope = Manrope({
+const albertSans = Albert_Sans({
   variable: "--font-interface",
-  subsets: ["latin"],
+  subsets: ["latin", "latin-ext"],
 });
 
-const plexMono = IBM_Plex_Mono({
-  variable: "--font-data",
-  weight: ["400", "500", "600"],
-  subsets: ["latin"],
+// Arabic glyphs fall through to Tajawal: a clean geometric face that keeps the light weight.
+const tajawal = Tajawal({
+  variable: "--font-arabic",
+  weight: ["300", "400", "500", "700"],
+  subsets: ["arabic"],
 });
 
 export const metadata: Metadata = {
@@ -28,8 +29,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#1f6041" },
-    { media: "(prefers-color-scheme: dark)", color: "#0f1f17" },
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#0d0e10" },
   ],
 };
 
@@ -45,7 +46,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body className={`${manrope.variable} ${plexMono.variable}`}>{children}<PwaProvider /></body>
+      <body className={`${albertSans.variable} ${tajawal.variable}`}>{children}<PwaProvider /></body>
     </html>
   );
 }

@@ -16,6 +16,7 @@ type ProductionStatus = 'planned' | 'in_progress' | 'completed' | 'cancelled';
 type Order = {
   id: string;
   documentNumber: string;
+  forOrders?: string[];
   itemName: string;
   unit: string;
   recipeVersion: number | null;
@@ -123,7 +124,7 @@ export function LiveProductionPage() {
               {orders.map((order) => (
                 <TableRow key={order.id}>
                   <TableCell><strong dir="ltr">{order.documentNumber}</strong>{order.recipeVersion !== null && <small className="block text-caption text-subtle">v{order.recipeVersion}</small>}</TableCell>
-                  <TableCell>{order.itemName}</TableCell>
+                  <TableCell>{order.itemName}{order.forOrders && order.forOrders.length > 0 && <small className="block text-caption text-subtle">{t('plannedFor')}: {order.forOrders.join(', ')}</small>}</TableCell>
                   <TableCell dir="ltr">{order.targetQuantity} {order.unit}</TableCell>
                   <TableCell dir="ltr">{order.actualQuantity === null ? '—' : `${order.actualQuantity} ${order.unit}`}</TableCell>
                   <TableCell><Badge variant={STATUS_BADGE[order.status]}>{t(STATUS_KEYS[order.status])}</Badge></TableCell>

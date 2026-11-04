@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 type CatalogOperation = 'category' | 'product' | 'size' | 'sizeInventory';
 type CategoryFields = { name_ar: string; name: string };
 type ProductFields = { name_ar: string; name: string; stock_unit: 'g' | 'kg'; category_id: string | null };
-type SizeFields = { size_g: number; sku: string | null; sale_price_mad: number | null };
+type SizeFields = { size_g: number; sku: string | null; ean: string | null; sale_price_mad: number | null };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -86,10 +86,14 @@ function parseCatalogFields(body: Record<string, unknown>, operation: CatalogOpe
   const sku = rawSku ? rawSku.toUpperCase() : null;
   if (sku && !/^[A-Z0-9][A-Z0-9-]{1,39}$/.test(sku)) return null;
 
+  const rawEan = typeof body.ean === 'string' ? body.ean.trim() : '';
+  const ean = rawEan || null;
+  if (ean && !/^([0-9]{8}|[0-9]{12,14})$/.test(ean)) return null;
+
   const rawPrice = body.salePriceMad;
   const salePrice = rawPrice === null || rawPrice === '' || rawPrice === undefined ? null : Number(rawPrice);
   if (salePrice !== null && (!Number.isFinite(salePrice) || salePrice < 0 || salePrice > 999999999999)) return null;
-  return { size_g: sizeG, sku, sale_price_mad: salePrice };
+  return { size_g: sizeG, sku, ean, sale_price_mad: salePrice };
 }
 
 async function categoryIsInWorkspace(categoryId: unknown, workspaceId: string, includeInactive = false) {
@@ -121,7 +125,7 @@ export async function GET() {
         .eq('workspace_id', identity.workspaceId)
         .order('name_ar'),
       supabase.from('erp_product_sizes')
-        .select('id, product_id, size_g, sku, sale_price_mad, inventory_item_id, is_active')
+        .select('id, product_id, size_g, sku, ean, sale_price_mad, inventory_item_id, is_active')
         .eq('workspace_id', identity.workspaceId)
         .order('size_g'),
       identity.role === 'manager'
@@ -186,7 +190,7 @@ export async function POST(request: NextRequest) {
     }
 
     const fields = parseCatalogFields(body, 'size');
-    if (!fields) return NextResponse.json({ error: 'Check the size, SKU, and price.' }, { status: 400 });
+    if (!fields) return NextResponse.json({ error: 'Check the size, SKU, EAN, and price.' }, { status: 400 });
     if (!validId(body.productId)) return NextResponse.json({ error: 'Choose a valid catalog product.' }, { status: 400 });
     const { data, error } = await supabase.from('erp_product_sizes')
       .insert({ ...fields, workspace_id: identity.workspaceId, product_id: body.productId })
@@ -315,7 +319,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     const fields = parseCatalogFields(body, 'size');
-    if (!fields) return NextResponse.json({ error: 'Check the size, SKU, and price.' }, { status: 400 });
+    if (!fields) return NextResponse.json({ error: 'Check the size, SKU, EAN, and price.' }, { status: 400 });
     const { data, error } = await supabase.from('erp_product_sizes')
       .update({ ...fields, is_active: body.isActive, updated_at: updatedAt })
       .eq('id', body.id).eq('workspace_id', identity.workspaceId).select().maybeSingle();

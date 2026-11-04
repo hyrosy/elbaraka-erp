@@ -16,6 +16,7 @@ export type CatalogSize = {
   product_id: string;
   size_g: number | string;
   sku: string | null;
+  ean: string | null;
   sale_price_mad: number | string | null;
   inventory_item_id: string | null;
   is_active: boolean;

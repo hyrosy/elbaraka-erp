@@ -132,7 +132,7 @@ export async function POST(request: Request) {
       if (
         typeof sku !== 'string' || sku.trim().length < 1 || sku.trim().length > 64
         || typeof name !== 'string' || name.trim().length < 1 || name.trim().length > 160
-        || !['raw_material', 'packaging', 'blend'].includes(String(itemType))
+        || !['raw_material', 'packaging', 'label', 'blend'].includes(String(itemType))
         || !['g', 'each'].includes(String(baseUnit))
         || typeof trackLots !== 'boolean'
         || !isNonNegativeAmount(reorderPoint, 3)
@@ -150,6 +150,17 @@ export async function POST(request: Request) {
         p_net_weight_g: netWeightG ?? null,
       });
       if (error) return rpcErrorResponse(error);
+      // Optional purchase price (per kg for grams, per unit otherwise) becomes the first market price,
+      // which product costs and margins are calculated from.
+      const purchasePrice = parsed.body.purchasePrice;
+      const itemId = (data as { id?: string } | null)?.id;
+      if (itemId && typeof purchasePrice === 'number' && Number.isFinite(purchasePrice) && purchasePrice > 0) {
+        const perBaseUnit = Math.round((purchasePrice / (baseUnit === 'g' ? 1000 : 1)) * 100_000) / 100_000;
+        const priced = await supabase.rpc('erp_record_material_price', {
+          p_item_id: itemId, p_supplier_id: null, p_price_mad: perBaseUnit, p_note: 'Initial purchase price', p_idempotency_key: crypto.randomUUID(),
+        });
+        if (priced.error) console.error('Initial purchase price was not recorded', { code: priced.error.code });
+      }
       return NextResponse.json({ item: data }, { status: 201, headers: { 'Cache-Control': 'private, no-store' } });
     }
 

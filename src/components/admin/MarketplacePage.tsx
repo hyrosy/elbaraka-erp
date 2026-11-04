@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import type { MarginRow, MaterialRow } from '@/lib/api/marketplace';
 import { formatMad } from '@/lib/workspace';
 import { useLocale } from './LocaleContext';
+import { ProductPricingPanel } from './ProductPricingPanel';
 
 type Supplier = { id: string; name: string };
 type Realized = { revenueMad: number; creditsMad: number; netRevenueMad: number; costMad: number; profitMad: number };
@@ -80,6 +81,7 @@ export function MarketplacePage({ isManager }: { isManager: boolean }) {
   const [view, setView] = useState<View>('prices');
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [pricingItemId, setPricingItemId] = useState<string | null>(null);
   const [history, setHistory] = useState<Point[]>([]);
   const [range, setRange] = useState<(typeof RANGES)[number]['id']>('30d');
   const [supplierId, setSupplierId] = useState('none');
@@ -151,6 +153,8 @@ export function MarketplacePage({ isManager }: { isManager: boolean }) {
 
   if (error) return <p className="rounded-lg border border-border bg-card p-4 text-sm text-danger" role="alert">{error}</p>;
   if (!data) return <p className="text-sm text-subtle" role="status">{t('mkLoading')}</p>;
+
+  if (pricingItemId) return <ProductPricingPanel itemId={pricingItemId} onBack={() => setPricingItemId(null)} />;
 
   if (selected) {
     return (
@@ -265,11 +269,11 @@ export function MarketplacePage({ isManager }: { isManager: boolean }) {
       ) : (
         <Card className="overflow-x-auto p-0">
           <Table>
-            <TableHeader><TableRow><TableHead>{t('mkProduct')}</TableHead><TableHead>{t('mkSellPrice')}</TableHead><TableHead>{t('mkCost')}</TableHead><TableHead>{t('mkMargin')}</TableHead><TableHead>%</TableHead><TableHead>{t('mkMissing')}</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>{t('mkProduct')}</TableHead><TableHead>{t('prBasePrice')}</TableHead><TableHead>{t('mkCost')}</TableHead><TableHead>{t('mkMargin')}</TableHead><TableHead>%</TableHead><TableHead>{t('mkMissing')}</TableHead></TableRow></TableHeader>
             <TableBody>
               {(data.margins ?? []).length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-subtle">{t('mkEmpty')}</TableCell></TableRow>}
               {(data.margins ?? []).map((row) => (
-                <TableRow key={row.sizeId}>
+                <TableRow key={row.sizeId} className={row.itemId ? 'cursor-pointer' : ''} onClick={() => { if (row.itemId) setPricingItemId(row.itemId); }}>
                   <TableCell><div className="font-medium">{row.name}</div><div className="text-xs text-subtle">{row.sku}</div></TableCell>
                   <TableCell className="tabular-nums">{formatMad(row.priceMad)}</TableCell>
                   <TableCell className="tabular-nums">{row.costMad === null ? '–' : formatMad(row.costMad)}</TableCell>

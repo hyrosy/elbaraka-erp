@@ -27,7 +27,7 @@ type Order = {
   assignedDriverId: string | null;
   notes: string;
   totalMad: number;
-  lines: { itemId: string; sku: string; name: string; quantity: number; unitPriceMad: number }[];
+  lines: { id: string; remaining: number; itemId: string; sku: string; name: string; quantity: number; unitPriceMad: number }[];
 };
 type ClientOption = { id: string; name: string };
 type DraftLine = { key: string; sizeId: string; quantity: string };
@@ -55,6 +55,7 @@ export function LiveOrdersPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
   const [dispatchTarget, setDispatchTarget] = useState<Order | null>(null);
+  const [pickTarget, setPickTarget] = useState<Order | null>(null);
   const today = casablancaToday();
 
   const load = useCallback(async () => {
@@ -137,7 +138,7 @@ export function LiveOrdersPage() {
                 <TableHead>{t('requestedDate')}</TableHead>
                 <TableHead>{t('mapDriver')}</TableHead>
                 <TableHead>{t('total')}</TableHead>
-                {canManage && <TableHead>{t('actions')}</TableHead>}
+                <TableHead>{t('actions')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -158,26 +159,25 @@ export function LiveOrdersPage() {
                     <TableCell>{order.requestedDeliveryDate ?? '—'}</TableCell>
                     <TableCell>{isOpen ? driverName(order.assignedDriverId) : '—'}</TableCell>
                     <TableCell>{formatMad(order.totalMad, locale)}</TableCell>
-                    {canManage && (
-                      <TableCell>
-                        <div className="flex flex-wrap gap-1.5">
-                          {order.status === 'draft' && (<>
-                            <Button type="button" variant="primary" size="sm" disabled={busyId === order.id} onClick={() => void post({ action: 'confirm', orderId: order.id }, t('orderConfirmed'), order.id)}>{t('confirm')}</Button>
-                            <Button type="button" variant="secondary" size="sm" disabled={busyId === order.id} onClick={() => void post({ action: 'confirm', orderId: order.id, partial: true }, t('orderConfirmed'), order.id)}>{t('confirmPartial')}</Button>
-                          </>)}
-                          {(order.status === 'confirmed' || order.status === 'part_delivered') && (
-                            <Button type="button" variant="ghost" size="sm" disabled={busyId === order.id} onClick={() => void post({ action: 'reserve', orderId: order.id }, t('reserveDone'), order.id)}>{t('reserveStock')}</Button>
-                          )}
-                          {(order.status === 'confirmed' || order.status === 'part_delivered') && (
-                            <Button type="button" variant="primary" size="sm" disabled={busyId === order.id} onClick={() => void post({ action: 'create', orderId: order.id, idempotencyKey: crypto.randomUUID() }, t('deliveryNoteCreated'), order.id, '/api/operations/deliveries')}>{t('createDeliveryNoteAction')}</Button>
-                          )}
-                          {isOpen && <Button type="button" variant="secondary" size="sm" onClick={() => setDispatchTarget(order)}>{t('mapAssign')}</Button>}
-                          {(order.status === 'draft' || order.status === 'confirmed') && (
-                            <Button type="button" variant="secondary" size="sm" onClick={() => setCancelTarget(order)}>{t('cancelOrder')}</Button>
-                          )}
-                        </div>
-                      </TableCell>
-                    )}
+                    <TableCell>
+                      <div className="flex flex-wrap gap-1.5">
+                        {canManage && order.status === 'draft' && (<>
+                          <Button type="button" variant="primary" size="sm" disabled={busyId === order.id} onClick={() => void post({ action: 'confirm', orderId: order.id }, t('orderConfirmed'), order.id)}>{t('confirm')}</Button>
+                          <Button type="button" variant="secondary" size="sm" disabled={busyId === order.id} onClick={() => void post({ action: 'confirm', orderId: order.id, partial: true }, t('orderConfirmed'), order.id)}>{t('confirmPartial')}</Button>
+                        </>)}
+                        {canManage && (order.status === 'confirmed' || order.status === 'part_delivered') && (
+                          <Button type="button" variant="ghost" size="sm" disabled={busyId === order.id} onClick={() => void post({ action: 'reserve', orderId: order.id }, t('reserveDone'), order.id)}>{t('reserveStock')}</Button>
+                        )}
+                        {(order.status === 'confirmed' || order.status === 'part_delivered') && order.lines.some((line) => line.remaining > 0) && (<>
+                          <Button type="button" variant="primary" size="sm" disabled={busyId === order.id} onClick={() => void post({ action: 'create', orderId: order.id, idempotencyKey: crypto.randomUUID() }, t('deliveryNoteCreated'), order.id, '/api/operations/deliveries')}>{t('createDeliveryNoteAction')}</Button>
+                          <Button type="button" variant="secondary" size="sm" disabled={busyId === order.id} onClick={() => setPickTarget(order)}>{t('deliveryPartial')}</Button>
+                        </>)}
+                        {canManage && isOpen && <Button type="button" variant="secondary" size="sm" onClick={() => setDispatchTarget(order)}>{t('mapAssign')}</Button>}
+                        {canManage && (order.status === 'draft' || order.status === 'confirmed') && (
+                          <Button type="button" variant="secondary" size="sm" onClick={() => setCancelTarget(order)}>{t('cancelOrder')}</Button>
+                        )}
+                      </div>
+                    </TableCell>
                   </TableRow>
                 );
               })}
@@ -199,6 +199,15 @@ export function LiveOrdersPage() {
           }}
         />
       )}
+      <PickLinesDialog
+        order={pickTarget}
+        onClose={() => setPickTarget(null)}
+        onSubmit={async (lines) => {
+          if (!pickTarget) return;
+          const ok = await post({ action: 'create', orderId: pickTarget.id, lines, idempotencyKey: crypto.randomUUID() }, t('deliveryNoteCreated'), pickTarget.id, '/api/operations/deliveries');
+          if (ok) setPickTarget(null);
+        }}
+      />
       <CancelDialog
         order={cancelTarget}
         onClose={() => setCancelTarget(null)}
@@ -219,6 +228,48 @@ export function LiveOrdersPage() {
         }}
       />
     </section>
+  );
+}
+
+// Partial delivery: choose how much of each remaining line goes on this delivery note.
+function PickLinesDialog({ order, onClose, onSubmit }: {
+  order: Order | null;
+  onClose: () => void;
+  onSubmit: (lines: { orderLineId: string; quantity: number }[]) => Promise<void>;
+}) {
+  const { t } = useLocale();
+  const [quantities, setQuantities] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    setQuantities(Object.fromEntries((order?.lines ?? []).map((line) => [line.id, String(line.remaining)])));
+  }, [order]);
+
+  const lines = (order?.lines ?? []).filter((line) => line.remaining > 0);
+  const picked = lines.map((line) => ({ orderLineId: line.id, quantity: Number(quantities[line.id] || 0), max: line.remaining }));
+  const valid = picked.every((entry) => Number.isInteger(entry.quantity) && entry.quantity >= 0 && entry.quantity <= entry.max) && picked.some((entry) => entry.quantity > 0);
+
+  return (
+    <Dialog open={order !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader><DialogTitle>{t('deliveryPickLines')} · {order?.documentNumber}</DialogTitle><DialogDescription>{t('deliveryPickHint')}</DialogDescription></DialogHeader>
+        <DialogBody className="grid gap-3">
+          {lines.map((line) => (
+            <Label key={line.id} className="grid grid-cols-[1fr_96px] items-center gap-2 text-xs text-foreground">
+              <span>{line.name} <span className="text-subtle">· {t('deliveryRemaining')}: {line.remaining}</span></span>
+              <Input type="number" min={0} max={line.remaining} step={1} aria-label={`${t('deliveryThisNote')}: ${line.name}`} value={quantities[line.id] ?? ''} onChange={(event) => setQuantities((current) => ({ ...current, [line.id]: event.target.value }))} />
+            </Label>
+          ))}
+        </DialogBody>
+        <DialogFooter>
+          <Button type="button" variant="secondary" onClick={onClose}>{t('cancel')}</Button>
+          <Button type="button" variant="primary" disabled={!valid || submitting} onClick={() => {
+            setSubmitting(true);
+            void onSubmit(picked.filter((entry) => entry.quantity > 0).map(({ orderLineId, quantity }) => ({ orderLineId, quantity }))).finally(() => setSubmitting(false));
+          }}>{t('createDeliveryNoteAction')}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

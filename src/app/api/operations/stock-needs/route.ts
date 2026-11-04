@@ -19,18 +19,18 @@ export async function GET() {
 
     const lines = await supabase
       .from('erp_sales_order_lines')
-      .select('item_id, sku_snapshot, name_snapshot, quantity, order_id, erp_sales_orders!inner(status, document_number)')
+      .select('item_id, sku_snapshot, name_snapshot, quantity, order_id, erp_sales_orders!inner(id, status, document_number)')
       .eq('workspace_id', identity.workspaceId)
       .eq('erp_sales_orders.status', 'draft')
       .limit(2000);
     if (lines.error) return fail('Could not load stock needs.', 503);
 
-    const demand = new Map<string, { sku: string; name: string; ordered: number; orders: Set<string> }>();
-    for (const line of (lines.data ?? []) as unknown as { item_id: string; sku_snapshot: string; name_snapshot: string; quantity: number; erp_sales_orders: { document_number: string } | { document_number: string }[] }[]) {
+    const demand = new Map<string, { sku: string; name: string; ordered: number; orders: Set<string>; orderIds: Set<string> }>();
+    for (const line of (lines.data ?? []) as unknown as { item_id: string; sku_snapshot: string; name_snapshot: string; quantity: number; erp_sales_orders: { id: string; document_number: string } | { id: string; document_number: string }[] }[]) {
       const order = Array.isArray(line.erp_sales_orders) ? line.erp_sales_orders[0] : line.erp_sales_orders;
-      const entry = demand.get(line.item_id) ?? { sku: line.sku_snapshot, name: line.name_snapshot, ordered: 0, orders: new Set<string>() };
+      const entry = demand.get(line.item_id) ?? { sku: line.sku_snapshot, name: line.name_snapshot, ordered: 0, orders: new Set<string>(), orderIds: new Set<string>() };
       entry.ordered += line.quantity;
-      if (order) entry.orders.add(order.document_number);
+      if (order) { entry.orders.add(order.document_number); entry.orderIds.add(order.id); }
       demand.set(line.item_id, entry);
     }
 
@@ -40,7 +40,7 @@ export async function GET() {
       const short = entry.ordered - available;
       if (short <= 0) return [];
       const { state, gaps } = rawGapsFor(availability.get(itemId), short);
-      return [{ itemId, sku: entry.sku, name: entry.name, ordered: entry.ordered, available, short, orders: [...entry.orders], state, rawGaps: gaps }];
+      return [{ itemId, sku: entry.sku, name: entry.name, ordered: entry.ordered, available, short, orders: [...entry.orders], orderIds: [...entry.orderIds], state, rawGaps: gaps }];
     }).sort((a, b) => b.short - a.short);
 
     return NextResponse.json({ needs }, { headers: NO_STORE });

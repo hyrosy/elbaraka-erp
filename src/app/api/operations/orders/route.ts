@@ -23,7 +23,7 @@ type OrderRow = {
   notes: string;
   cancel_reason: string | null;
   created_at: string;
-  erp_sales_order_lines: { item_id: string; sku_snapshot: string; name_snapshot: string; quantity: number; unit_price_mad: number | string }[] | null;
+  erp_sales_order_lines: { id: string; item_id: string; sku_snapshot: string; name_snapshot: string; quantity: number; unit_price_mad: number | string }[] | null;
 };
 
 function fail(message: string, status: number) {
@@ -84,7 +84,7 @@ export async function GET(request: NextRequest) {
     const supabase = await getSupabaseServerClient();
     let ordersQuery = supabase
       .from('erp_sales_orders')
-      .select('id, document_number, client_id, client_name_snapshot, status, priority, requested_delivery_date, assigned_driver_id, notes, cancel_reason, created_at, erp_sales_order_lines(item_id, sku_snapshot, name_snapshot, quantity, unit_price_mad)')
+      .select('id, document_number, client_id, client_name_snapshot, status, priority, requested_delivery_date, assigned_driver_id, notes, cancel_reason, created_at, erp_sales_order_lines(id, item_id, sku_snapshot, name_snapshot, quantity, unit_price_mad)')
       .eq('workspace_id', identity.workspaceId)
       .order('created_at', { ascending: false })
       .limit(clientId ? 20 : 150);
@@ -115,8 +115,27 @@ export async function GET(request: NextRequest) {
       events = eventsResult.data ?? [];
     }
 
+    // Units already on a delivery note (any status but failed) so staff can pick what is left.
+    const orderLineIds = rows.flatMap((row) => (row.erp_sales_order_lines ?? []).map((line) => line.id));
+    const onNotes = new Map<string, number>();
+    if (orderLineIds.length > 0) {
+      const noteLines = await supabase
+        .from('erp_delivery_note_lines')
+        .select('order_line_id, quantity, erp_delivery_notes!inner(status)')
+        .eq('workspace_id', identity.workspaceId)
+        .in('order_line_id', orderLineIds)
+        .neq('erp_delivery_notes.status', 'failed')
+        .limit(5000);
+      if (noteLines.error) return fail('Could not load orders.', 503);
+      for (const entry of noteLines.data ?? []) {
+        if (entry.order_line_id) onNotes.set(entry.order_line_id, (onNotes.get(entry.order_line_id) ?? 0) + entry.quantity);
+      }
+    }
+
     const orders = rows.map((row) => {
       const lines = (row.erp_sales_order_lines ?? []).map((line) => ({
+        id: line.id,
+        remaining: Math.max(0, line.quantity - (onNotes.get(line.id) ?? 0)),
         itemId: line.item_id,
         sku: line.sku_snapshot,
         name: line.name_snapshot,

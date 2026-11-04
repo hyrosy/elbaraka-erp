@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browser';
+import { AuthFrame } from '@/components/auth/AuthFrame';
 
 const copy = {
   en: {
@@ -63,8 +64,8 @@ export function CustomerPasswordReset() {
   };
 
   return (
-    <main className="grid min-h-screen place-items-center px-4 py-8 text-foreground" lang={locale} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
-      <Card className="w-full max-w-md">
+    <AuthFrame locale={locale} direction={locale === 'ar' ? 'rtl' : 'ltr'}>
+      <Card className="w-full overflow-hidden rounded-lg border-0">
         <CardHeader><CardTitle>{text.title}</CardTitle><CardDescription>{text.intro}</CardDescription></CardHeader>
         <CardContent>
           <form className="grid gap-4" onSubmit={(event) => void submit(event)}>
@@ -79,6 +80,6 @@ export function CustomerPasswordReset() {
           </form>
         </CardContent>
       </Card>
-    </main>
+    </AuthFrame>
   );
 }

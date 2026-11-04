@@ -21,7 +21,7 @@ const RPC_MESSAGES: Record<string, string> = {
   invalid_output_quantity: 'Enter a batch output greater than zero with at most three decimals.',
   invalid_recipe_components: 'Add at least one component, each with a different item and a quantity above zero.',
   output_item_not_found: 'Choose a blend or finished good.',
-  component_item_not_found: 'A component is not an active ingredient, packaging item or blend.',
+  component_item_not_found: 'A component is not an active ingredient, packaging item, label or blend.',
   draft_already_exists: 'This product already has a draft. Edit or delete it first.',
   recipe_not_draft: 'Approved recipes cannot be changed. Create a new version instead.',
 };

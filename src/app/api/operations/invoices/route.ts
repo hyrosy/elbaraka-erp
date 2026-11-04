@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isDateString, isRecord, isUuid, readJsonBody } from '@/lib/api/operations';
 import { AuthRequiredError, WorkspaceAccessError, getWorkspaceIdentity } from '@/lib/auth/identity';
+import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getSupabaseServerClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
@@ -53,24 +54,52 @@ function money(value: number | string) {
 export async function GET() {
   try {
     const identity = await getWorkspaceIdentity();
-    if (identity.role !== 'manager') return fail('Manager access required.', 403);
-    const supabase = await getSupabaseServerClient();
+    if (identity.role !== 'manager' && identity.role !== 'delivery') return fail('Invoice access required.', 403);
+    const isManager = identity.role === 'manager';
 
-    const [invoicesResult, notesResult] = await Promise.all([
-      supabase
-        .from('erp_invoices')
-        .select('id, document_number, delivery_note_id, client_id, client_name_snapshot, subtotal_mad, tax_mad, total_mad, tax_rate_percent, issued_at, due_date, erp_payments(id, amount_mad, payment_method, paid_at, reference), erp_invoice_adjustments(id, kind, amount_mad, description, created_at)')
+    // Drivers only see documents of the orders assigned to them; their reads go through the
+    // server client with that scope applied explicitly because RLS exposes invoices to managers only.
+    const supabase = isManager ? await getSupabaseServerClient() : getSupabaseAdminClient();
+    let driverNoteIds: string[] = [];
+    if (!isManager) {
+      const assigned = await supabase
+        .from('erp_sales_orders')
+        .select('id')
         .eq('workspace_id', identity.workspaceId)
-        .order('issued_at', { ascending: false })
-        .limit(300),
-      supabase
+        .eq('assigned_driver_id', identity.userId)
+        .limit(1000);
+      if (assigned.error) return fail('Could not load invoices.', 503);
+      const orderIds = (assigned.data ?? []).map((order) => order.id);
+      if (orderIds.length === 0) return NextResponse.json({ invoices: [], unbilled: [], canManage: false }, { headers: NO_STORE });
+      const noteRows = await supabase
         .from('erp_delivery_notes')
-        .select('id, document_number, client_name_snapshot, delivered_at, erp_delivery_note_lines(quantity, unit_price_mad)')
+        .select('id')
         .eq('workspace_id', identity.workspaceId)
-        .eq('status', 'delivered')
-        .order('delivered_at', { ascending: false })
-        .limit(300),
-    ]);
+        .in('order_id', orderIds)
+        .limit(1000);
+      if (noteRows.error) return fail('Could not load invoices.', 503);
+      driverNoteIds = (noteRows.data ?? []).map((note) => note.id);
+      if (driverNoteIds.length === 0) return NextResponse.json({ invoices: [], unbilled: [], canManage: false }, { headers: NO_STORE });
+    }
+
+    let invoicesQuery = supabase
+      .from('erp_invoices')
+      .select('id, document_number, delivery_note_id, client_id, client_name_snapshot, subtotal_mad, tax_mad, total_mad, tax_rate_percent, issued_at, due_date, erp_payments(id, amount_mad, payment_method, paid_at, reference), erp_invoice_adjustments(id, kind, amount_mad, description, created_at)')
+      .eq('workspace_id', identity.workspaceId)
+      .order('issued_at', { ascending: false })
+      .limit(300);
+    let notesQuery = supabase
+      .from('erp_delivery_notes')
+      .select('id, document_number, client_name_snapshot, delivered_at, erp_delivery_note_lines(quantity, unit_price_mad)')
+      .eq('workspace_id', identity.workspaceId)
+      .eq('status', 'delivered')
+      .order('delivered_at', { ascending: false })
+      .limit(300);
+    if (!isManager) {
+      invoicesQuery = invoicesQuery.in('delivery_note_id', driverNoteIds);
+      notesQuery = notesQuery.in('id', driverNoteIds);
+    }
+    const [invoicesResult, notesResult] = await Promise.all([invoicesQuery, notesQuery]);
     if (invoicesResult.error || notesResult.error) return fail('Could not load invoices.', 503);
 
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Casablanca' });
@@ -132,7 +161,7 @@ export async function GET() {
         subtotalMad: money((note.erp_delivery_note_lines ?? []).reduce((sum, line) => sum + line.quantity * Number(line.unit_price_mad), 0)),
       }));
 
-    return NextResponse.json({ invoices, unbilled }, { headers: NO_STORE });
+    return NextResponse.json({ invoices, unbilled, canManage: isManager }, { headers: NO_STORE });
   } catch (error) {
     return authErrorResponse(error);
   }
@@ -141,7 +170,8 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const identity = await getWorkspaceIdentity();
-    if (identity.role !== 'manager') return fail('Manager access required.', 403);
+    if (identity.role !== 'manager' && identity.role !== 'delivery') return fail('Invoice access required.', 403);
+    const isManager = identity.role === 'manager';
 
     const parsed = await readJsonBody(request);
     if (parsed.error) return fail(parsed.error, parsed.status ?? 400);
@@ -195,6 +225,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (body.action === 'applyCredit') {
+      if (!isManager) return fail('Manager access required.', 403);
       if (!isUuid(body.fromInvoiceId) || !isUuid(body.toInvoiceId) || typeof body.amountMad !== 'number') return fail('Invalid credit request.', 400);
       const { data, error } = await supabase.rpc('erp_apply_client_credit', {
         p_from_invoice_id: body.fromInvoiceId,
@@ -215,7 +246,7 @@ export async function POST(request: NextRequest) {
         p_description: body.description.slice(0, 200),
         p_quantity: body.quantity,
         p_unit_value_mad: body.unitValueMad,
-        p_restock: body.restock === true,
+        p_restock: isManager && body.restock === true,
         p_idempotency_key: body.idempotencyKey,
       });
       if (error) return rpcErrorResponse(error);
