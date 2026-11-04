@@ -43,7 +43,7 @@ export function StaffSidebar({
     <aside
       id="primary-navigation"
       aria-label={t('navigation')}
-      className={`fixed inset-y-0 start-0 z-40 flex flex-col border-e border-divider nav-surface pb-4 pt-5 transition-[width] duration-200 ease-out max-[760px]:hidden ${collapsed ? 'w-[72px] px-3' : 'w-[248px] px-4 max-[1180px]:w-[224px]'}`}
+      className={`fixed inset-y-0 start-0 z-40 flex flex-col border-e border-divider nav-surface pb-4 pt-5 transition-[width] duration-200 ease-out max-[760px]:hidden ${collapsed ? 'w-[72px] px-3' : 'w-[224px] px-4 min-[1181px]:w-[248px]'}`}
     >
       <div className={`flex min-h-10 items-center ${collapsed ? 'justify-center' : 'justify-between ps-2'}`}>
         {!collapsed && <Link href="/staff" className="text-[15px] font-semibold tracking-[0.3em] text-foreground no-underline" aria-label="Elbaraka">ELBARAKA</Link>}

@@ -12,6 +12,7 @@
     "serve:stop": "bash scripts/serve.sh stop",
     "serve:status": "bash scripts/serve.sh status",
     "serve:logs": "bash scripts/serve.sh logs",
+    "browser:install": "PLAYWRIGHT_BROWSERS_PATH=0 playwright install chromium",
     "lint": "eslint"
   },
   "dependencies": {

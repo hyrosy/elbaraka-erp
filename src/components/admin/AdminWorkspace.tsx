@@ -211,14 +211,14 @@ export function AdminWorkspace({
         signingOut={signingOut}
       />
 
-      <main className={`workspace-main min-h-dvh transition-[margin] duration-200 max-[760px]:ms-0 ${sidebarCollapsed ? 'ms-[72px]' : 'ms-[248px] max-[1180px]:ms-[224px]'}`}>
+      <main className={`workspace-main min-h-dvh transition-[margin] duration-200 ${sidebarCollapsed ? 'min-[761px]:ms-[72px]' : 'min-[761px]:ms-[224px] min-[1181px]:ms-[248px]'}`}>
         <header className="workspace-topbar sticky top-0 z-20 flex h-14 items-center justify-between px-5 min-[761px]:hidden">
           <Link href="/staff" className="text-[15px] font-semibold tracking-[0.3em] text-foreground no-underline" aria-label="Elbaraka">ELBARAKA</Link>
           <Button type="button" variant="ghost" size="sm" className="min-w-10 px-2" aria-label={t('language')} onClick={() => setLocale(locale === 'en' ? 'ar' : 'en')}>{locale === 'en' ? 'ع' : 'EN'}</Button>
         </header>
 
         {page === 'map' && (
-          <div className={`fixed bottom-0 end-0 top-0 z-10 transition-[inset] duration-200 ${sidebarCollapsed ? 'start-[72px]' : 'start-[248px] max-[1180px]:start-[224px]'} max-[760px]:bottom-[calc(60px+env(safe-area-inset-bottom))] max-[760px]:start-0 max-[760px]:top-14`}>
+          <div className={`fixed bottom-[calc(60px+env(safe-area-inset-bottom))] end-0 start-0 top-14 z-10 min-[761px]:bottom-0 min-[761px]:top-0 ${sidebarCollapsed ? 'min-[761px]:start-[72px]' : 'min-[761px]:start-[224px] min-[1181px]:start-[248px]'}`}>
             <DeliveryMapPage />
           </div>
         )}

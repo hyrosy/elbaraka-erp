@@ -252,35 +252,43 @@ html[dir="rtl"] .workspace-page-title {
 /* Mobile app feel: tables become cards, controls get touch-sized, iOS never zooms inputs. */
 @media (max-width: 760px) {
   .table-stack thead { display: none; }
-  .table-stack, .table-stack tbody, .table-stack tr, .table-stack td { display: block; width: 100%; }
+  .table-stack, .table-stack tbody { display: block; width: 100%; }
+  /* Tables carry min-w-max/min-w-[..] for desktop scrolling; stacked rows must shrink to the screen. */
+  .table-stack { min-width: 0; }
+  /* One entry per row: first and last cells (name, actions) take the full width, the rest pair up in two columns. */
   .table-stack tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+    width: 100%;
     margin-bottom: 8px;
-    padding: 6px 14px;
+    padding: 6px 14px 10px;
     border: 0;
     border-radius: 4px;
     background: var(--card);
   }
   .table-stack tr:last-child { margin-bottom: 0; }
   .table-stack td {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 14px;
-    padding: 7px 0;
+    display: block;
+    min-width: 0;
+    padding: 8px 0;
     border: 0;
-    text-align: end;
+    text-align: start;
+    overflow-wrap: anywhere;
   }
-  .table-stack td + td { border-top: 1px solid var(--divider); }
+  .table-stack td:first-child, .table-stack td:last-child, .table-stack td[colspan] { grid-column: 1 / -1; }
+  .table-stack td:last-child:not(:first-child) { border-top: 1px solid var(--divider); }
   .table-stack td[data-label]:not([data-label=""])::before {
     content: attr(data-label);
-    flex-shrink: 0;
+    display: block;
+    margin-bottom: 1px;
     color: var(--subtle);
     font-size: 11px;
-    font-weight: 600;
-    text-align: start;
+    font-weight: 500;
   }
   .table-stack td:empty { display: none; }
-  .table-stack td[colspan] { justify-content: center; text-align: center; }
+  .table-stack td[colspan] { text-align: center; }
+  .table-stack td[colspan]::before { display: none; }
 
   input:not([type="checkbox"]):not([type="radio"]), select, textarea, [role="combobox"] { font-size: 16px !important; }
   input:not([type="checkbox"]):not([type="radio"]), [role="combobox"] { min-height: 44px; }
